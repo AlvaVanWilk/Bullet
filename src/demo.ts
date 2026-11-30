@@ -84,6 +84,8 @@ export function seedDemo(today: DayKey) {
   store.setParent(idea.id, send.id);
   const wunsch = t('Wunschzettel von Lena erfragen', familie.id);
   store.setPending([wunsch.id], 'Lena');
+  // given away two weeks ago: time to chase it
+  store.updateTask(wunsch.id, { pending: { who: 'Lena', since: Date.parse(`${addDays(today, -14)}T10:00:00`) } });
   const umzug = store.addProject('Keller ausmisten')!;
   store.updateProject(umzug.id, { icon: 'koffer', color: 'orange' });
   store.addTask('Sperrmüll anmelden', null, { projectId: umzug.id, deadline: today });

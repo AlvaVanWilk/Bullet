@@ -3,12 +3,17 @@
 // and the archive (a box). The archive always stays the lowest.
 
 import { ArchiveIcon, BoxIcon, HourglassIcon } from './ink';
-import { ui, useUi } from './state';
+import { ui, useNow, useStore, useUi } from './state';
+import { waitingTooLong } from '../lib/logic';
 import { HouseIcon } from './Household';
 
 export function PageTabs() {
   const state = useUi();
   const view = state.view.kind;
+  // something has waited too long on someone: the tab says so (a little dot, it lifts once)
+  const snap = useStore();
+  const now = useNow();
+  const chase = waitingTooLong(snap, Math.max(now, Date.now())).length;
   return (
     <nav class="page-tabs" aria-label="Seiten">
       <button
@@ -34,9 +39,9 @@ export function PageTabs() {
       </button>
       <button
         type="button"
-        class={`page-tab tab-waiting ${view === 'waiting' ? 'on' : ''}`}
+        class={`page-tab tab-waiting ${view === 'waiting' ? 'on' : ''} ${chase ? 'calls' : ''}`}
         aria-current={view === 'waiting' ? 'page' : undefined}
-        aria-label="Wartet: was gerade bei anderen liegt"
+        aria-label={chase ? `Wartet: ${chase === 1 ? 'eins wartet' : `${chase} warten`} schon lange` : 'Wartet: was gerade bei anderen liegt'}
         title="Wartet"
         onClick={() => ui.set({ view: { kind: 'waiting' } })}
       >

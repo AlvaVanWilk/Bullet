@@ -25,6 +25,12 @@ async function putAwayAwards(page) {
     await page.locator('.award-note').first().click();
     await page.waitForTimeout(400);
   }
+  // the note "für heute" lies on today: put away (as one would to reach the paper under it)
+  if (await page.locator('.today-postit-x').count()) {
+    // (something else, like the settings, may lie over it just now)
+    await page.evaluate(() => document.querySelector('.today-postit-x')?.click());
+    await page.waitForTimeout(200);
+  }
 }
 
 async function device(browser, name) {

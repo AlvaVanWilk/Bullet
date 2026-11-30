@@ -6,7 +6,7 @@
 import { useRef } from 'preact/hooks';
 import { categoryColor } from '../lib/colors';
 import { dayKey } from '../lib/dates';
-import { pendingGroups } from '../lib/logic';
+import { pendingGroups, waitsTooLong } from '../lib/logic';
 import type { Task } from '../lib/model';
 import { store } from '../store/store';
 import { useGridRows } from './gridRows';
@@ -75,7 +75,7 @@ function WaitingList(props: { tasks: Task[]; today: string }) {
             <TaskText text={t.text} color={color?.ink} fresh={store.isFresh(t.id)} />
             {t.note && <NoteMark />}
             {hasClip(t) && <ClipMark />}
-            <span class="arch-date">{sinceLabel(t.pending!.since, props.today)}</span>
+            <span class={`arch-date ${waitsTooLong(t, Date.now()) ? 'too-long' : ''}`}>{sinceLabel(t.pending!.since, props.today)}</span>
           </li>
         );
       })}

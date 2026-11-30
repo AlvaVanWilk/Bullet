@@ -235,6 +235,14 @@ export class Store {
   }
 
   /** Lies with someone else for now ("wartet auf …"), or not any more (who: null). */
+  /** Asked about a task that waits long (chased, or let wait on): asked again a week later. */
+  nudgeWaiting(id: string) {
+    const t = this.task(id);
+    if (!t?.pending) return;
+    this.put({ ...t, pending: { ...t.pending, nudgedAt: this.now() } });
+    this.changed(true);
+  }
+
   setPending(ids: string[], who: string | null) {
     const clean = who?.trim() ?? '';
     for (const id of ids) {
@@ -242,7 +250,7 @@ export class Store {
       if (!t || t.doneAt != null) continue;
       this.put({
         ...t,
-        pending: clean ? { who: clean, since: t.pending?.who === clean ? t.pending.since : this.now() } : null,
+        pending: clean ? (t.pending?.who === clean ? { ...t.pending } : { who: clean, since: this.now() }) : null,
         byParent: null,
       });
     }

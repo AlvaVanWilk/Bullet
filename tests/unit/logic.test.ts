@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  carriedCount, carryHintDue,
+  carriedCount, carryHintDue, morningSuggestions, waitsTooLong,
   ALL_DONE, archiveList, areaRows, categoryProjects, categoryRows, dayItems, daySubtasks, deadlineFor, nestDayItems, pageSubtasks, entriesByTask, followSuggestions, followUps, hiddenKeys, isOpenToday, linkedTasks, masterRows, masterTasks,
   openLinkCounts, prepRows, prepSuggestions, wouldLoop, masterEntries, nextStep, projectMarks, projectProgress, projectRows, projectSuggestions, categoryTasks,
   specialLinkKey, specialsOn, suggestions, todaySuggestions, visibleEvents, weekDeadlines, type ArchiveQuery, type Snapshot,
@@ -512,5 +512,33 @@ describe('carried on', () => {
     expect(carriedCount({ ...t, doneAt: 5, doneDay: '2026-11-06' }, es, '2026-11-09')).toBe(0);
     // done afterwards on a day: that day does not count as carried
     expect(carriedCount(t, [...es, { ...entry('r', 't', '2026-11-01'), retro: true }], '2026-11-09')).toBe(5);
+  });
+});
+
+describe('for today', () => {
+  it('suggests a few: a deadline soon, what was left yesterday, a next step, something important; never what is in today', () => {
+    const today = '2026-11-16';
+    const tasks = [
+      task('soon', { deadline: '2026-11-18' }),
+      task('far', { deadline: '2026-12-20' }),
+      task('left'),
+      task('in', {}),
+      task('away', { pending: { who: 'Lena', since: 0 } }),
+      task('imp', { important: true }),
+    ];
+    const s = snap(tasks, [entry('e1', 'left', '2026-11-15'), entry('e2', 'in', today)]);
+    const got = morningSuggestions(s, today, 3);
+    expect(got.map((g) => g.task.id)).toEqual(['soon', 'left', 'imp']);
+    expect(got[0].why).toBe('Deadline Mi');
+    expect(got[1].why).toBe('gestern liegen geblieben');
+  });
+  it('asks about something given away after ten days, and a week after it was asked', () => {
+    const day = 86400000;
+    const now = 100 * day;
+    const t = task('w', { pending: { who: 'Lena', since: now - 9 * day } });
+    expect(waitsTooLong(t, now)).toBe(false);
+    expect(waitsTooLong({ ...t, pending: { who: 'Lena', since: now - 10 * day } }, now)).toBe(true);
+    expect(waitsTooLong({ ...t, pending: { who: 'Lena', since: now - 30 * day, nudgedAt: now - 3 * day } }, now)).toBe(false);
+    expect(waitsTooLong({ ...t, pending: { who: 'Lena', since: now - 30 * day, nudgedAt: now - 7 * day } }, now)).toBe(true);
   });
 });

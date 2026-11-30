@@ -73,6 +73,8 @@ export interface Pending {
   /** whom or what it waits for, e.g. "Thomas", "Claude", "Antwort von Lena" */
   who: string;
   since: number;
+  /** when it was last asked about (heute nachhaken / noch warten): asked again a week later */
+  nudgedAt?: number | null;
 }
 
 export interface Payment {

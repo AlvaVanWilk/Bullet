@@ -1,7 +1,7 @@
 // What shows where. Pure functions over a snapshot of the records, so the
 // rules can be tested without any interface.
 
-import { addDays, compareDays, daySearchText, parseDay, weekDays, type DayKey } from './dates';
+import { addDays, compareDays, daySearchText, parseDay, shortWeekday, weekDays, type DayKey } from './dates';
 import { choreDayView, planDone } from './chores';
 import type { Area, Award, CalEvent, Category, Chore, ChoreDay, ChoreTick, Thought, Thread, Deco, Entry, Hide, Project, Settings, Special, Task, TaskLink } from './model';
 
@@ -476,6 +476,57 @@ export function isOpenToday(task: Task, today: DayKey, index: Map<string, Entry[
   if (task.deleted || task.doneDay) return false;
   if (deadlineShowsOn(task, today, today)) return task.deferredOn !== today;
   return (index.get(task.id) ?? []).some((e) => e.day === today);
+}
+
+// --- for today: what might fit, and what waits too long on someone ---------------------------
+
+/** A task given away is asked about after so many days, and again a week after that. */
+export const NUDGE_AFTER_DAYS = 10;
+export const NUDGE_AGAIN_DAYS = 7;
+
+/** Whether a task given away has waited so long that it is time to ask. */
+export function waitsTooLong(t: Task, now: number): boolean {
+  if (t.deleted || t.doneAt != null || !t.pending) return false;
+  const from = t.pending.nudgedAt ?? t.pending.since;
+  return now - from >= (t.pending.nudgedAt ? NUDGE_AGAIN_DAYS : NUDGE_AFTER_DAYS) * DAY_MS;
+}
+
+/** The tasks given away that wait too long, the longest first. */
+export function waitingTooLong(s: Snapshot, now: number): Task[] {
+  return s.tasks.filter((t) => waitsTooLong(t, now)).sort((a, b) => a.pending!.since - b.pending!.since);
+}
+
+export interface Suggestion { task: Task; why: string }
+
+/**
+ * A few tasks that might fit today (never written in by themselves): a deadline in the next
+ * days, what was left yesterday, a next step of a project, something important, then what has
+ * stood in the list longest. Not what is in today already, waits, or is given away.
+ */
+export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = entriesByTask(s.entries)): Suggestion[] {
+  const byId = new Map(s.tasks.map((t) => [t.id, t]));
+  const yesterday = addDays(today, -1);
+  const openProjects = new Set(s.projects.filter((p) => !p.deleted && p.doneAt == null).map((p) => p.id));
+  const candidates = s.tasks.filter((t) => !t.deleted && t.doneAt == null && !t.smart && !t.pending && !isWaiting(t, byId)
+    && !isOpenToday(t, today, index) && t.deferredOn !== today && (!t.projectId || openProjects.has(t.projectId)));
+  const out: Suggestion[] = [];
+  const take = (list: Task[], why: (t: Task) => string) => {
+    for (const t of list) {
+      if (out.length >= max) return;
+      if (!out.some((o) => o.task.id === t.id)) out.push({ task: t, why: why(t) });
+    }
+  };
+  const soon = candidates
+    .filter((t) => t.deadline && compareDays(t.deadline, today) > 0 && compareDays(t.deadline, addDays(today, 4)) <= 0)
+    .sort((a, b) => compareDays(a.deadline!, b.deadline!));
+  take(soon, (t) => (t.deadline === addDays(today, 1) ? 'Deadline morgen' : `Deadline ${shortWeekday(t.deadline!)}`));
+  const left = candidates.filter((t) => (index.get(t.id) ?? []).some((e) => e.day === yesterday && !e.retro));
+  take(left, () => 'gestern liegen geblieben');
+  const steps = candidates.filter((t) => t.next);
+  take(steps, (t) => `nächster Schritt · ${s.projects.find((p) => p.id === t.projectId)?.name ?? 'Projekt'}`);
+  take(candidates.filter((t) => t.important).sort(byCreated), () => 'wichtig');
+  take([...candidates].sort(byCreated), () => 'wartet schon lange in der Liste');
+  return out;
 }
 
 /** "done": ticked a moment ago, struck through on its way out of the head of the week. */

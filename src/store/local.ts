@@ -8,6 +8,8 @@ export interface DeviceState {
   sidebarTab: 'master' | 'categories' | 'projects';
   /** Done tasks up to this time have already been struck through on screen. */
   strikeSeenAt: number;
+  /** The day the note "für heute" on today was put away (it comes again the next day). */
+  todayNoteClosed?: string | null;
 }
 
 const KEY = `${STORAGE_PREFIX}device`;

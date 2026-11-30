@@ -17,6 +17,7 @@ import type { CalEvent, Task } from '../lib/model';
 import { store } from '../store/store';
 import { GRID } from './baseline';
 import { DayHeading } from './DayHeading';
+import { TodayNote } from './TodayNote';
 import { beyondContent, DecoLayer, onDecoMenu, onDecoPress } from './Deco';
 import { clickSuppressed, startDrag } from './drag';
 import { FollowToggle } from './Follow';
@@ -313,6 +314,7 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
       >
         <DayHeading day={props.day} isToday={isToday} settings={snap.settings} allDone={isToday && dayAllDone(props.items)} />
       </div>
+      {isToday && <TodayNote today={props.today} />}
       {(special.length > 0 || specials.length > 0) && (
         <ul class="day-specials">
           {special.map((ev) => <li key={ev.id} onClick={(e) => openEvent(ev, e)}>{ev.title}</li>)}

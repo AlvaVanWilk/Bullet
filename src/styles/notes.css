@@ -939,3 +939,55 @@ body.picking [data-row] { cursor: pointer; }
 .carry-hint .chip { font-size: 15px; }
 .carry-hint .chip.sure { background: var(--red); color: var(--paper); }
 .carry-hint .chip.ghost { color: var(--ink-soft); }
+
+/* the note "für heute" stuck on today: what might fit, what to chase */
+.today-postit {
+  position: absolute;
+  top: 2px;
+  right: 18px;
+  z-index: 3;
+  width: min(300px, 46%);
+  padding: 10px 12px 8px;
+  background: var(--postit, #f6e7a1);
+  border-radius: 2px 2px 12px 2px;
+  box-shadow: 0 4px 12px rgba(60, 45, 20, 0.22);
+  transform: rotate(1.6deg);
+  font-size: 17px;
+  line-height: 22px;
+  animation: today-postit-in 0.35s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.4s both;
+}
+.today-postit::before {
+  /* a strip of tape holding it */
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 70px;
+  height: 18px;
+  transform: translateX(-50%) rotate(-3deg);
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 1px 2px rgba(60, 45, 20, 0.12);
+}
+@keyframes today-postit-in { from { opacity: 0; transform: translateY(-8px) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .today-postit { animation: none; } }
+.today-postit-x { position: absolute; top: 2px; right: 4px; width: 28px; height: 28px; border: 0; background: none; color: var(--ink-soft); font-size: 20px; cursor: pointer; }
+.today-postit-head { font-variant-caps: small-caps; letter-spacing: 0.05em; color: var(--ink-soft); font-size: 16px; display: flex; align-items: center; gap: 4px; margin: 2px 0 2px; }
+.today-postit-head .hourglass, .today-postit-head svg { width: 14px; height: 14px; }
+.today-postit ul { list-style: none; margin: 0 0 6px; padding: 0; }
+.today-postit li { margin: 2px 0 6px; }
+.today-postit-take { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.today-postit-take:active { transform: translateX(2px); }
+.tp-plus { flex: none; color: var(--ink-soft); font-size: 19px; }
+.tp-why { display: block; margin-left: 18px; font-size: 13px; line-height: 16px; color: var(--ink-soft); font-family: var(--clean, sans-serif); }
+.tp-chase .tp-why { margin-left: 0; }
+.tp-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.tp-acts .chip { font-size: 14px; padding: 0 8px; min-height: 26px; }
+@media (max-width: 760px) {
+  .today-postit { position: relative; top: 0; right: 0; width: auto; margin: 6px 4px 10px; transform: rotate(0.6deg); }
+}
+/* the waiting tab, when something has waited too long: a small red dot, it lifts once */
+.page-tab.tab-waiting.calls { position: relative; animation: tab-call 0.9s ease-out 1s 2; }
+.page-tab.tab-waiting.calls::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--paper); }
+@keyframes tab-call { 0%, 100% { transform: none; } 40% { transform: translateX(-5px); } }
+@media (prefers-reduced-motion: reduce) { .page-tab.tab-waiting.calls { animation: none; } }
+.arch-date.too-long { color: var(--red); font-weight: 600; }
