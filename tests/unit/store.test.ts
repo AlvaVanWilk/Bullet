@@ -482,3 +482,25 @@ describe('hiding appointments', () => {
     expect(dayItems(a.snapshot(), '2026-10-14', '2026-10-14').filter((i) => i.task.id === task.id)).toHaveLength(0);
   });
 });
+
+describe('look back on a week', () => {
+  it('keeps one per week, with the answer, a note, and at most three to come first', () => {
+    const s = makeStore();
+    s.updateReview('2026-11-16', { answer: 'Viel geschafft.\n', question: 'Worauf bist du stolz?' });
+    s.updateReview('2026-11-16', { note: 'Garten', focus: ['a', 'b', 'a', 'c', 'd'] });
+    const r = s.review('2026-11-16')!;
+    expect(r).toMatchObject({ week: '2026-11-16', answer: 'Viel geschafft.', question: 'Worauf bist du stolz?', note: 'Garten', focus: ['a', 'b', 'c'] });
+    expect(s.snapshot().reviews).toHaveLength(1);
+    expect(s.review('2026-11-23')).toBeUndefined();
+  });
+  it('asks again about something given away a week after it was asked', () => {
+    const s = makeStore();
+    const t = s.addTask('Wunschzettel')!;
+    s.setPending([t.id], 'Lena');
+    s.nudgeWaiting(t.id);
+    expect(s.task(t.id)!.pending!.nudgedAt).toBeTruthy();
+    // given to the same person again: the asking is kept
+    s.setPending([t.id], 'Lena');
+    expect(s.task(t.id)!.pending!.nudgedAt).toBeTruthy();
+  });
+});

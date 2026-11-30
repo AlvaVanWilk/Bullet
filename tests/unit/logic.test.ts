@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  carriedCount, carryHintDue, morningSuggestions, waitsTooLong,
+  carriedCount, carryHintDue, morningSuggestions, waitsTooLong, weekLook, reviewQuestion, REVIEW_QUESTIONS,
   ALL_DONE, archiveList, areaRows, categoryProjects, categoryRows, dayItems, daySubtasks, deadlineFor, nestDayItems, pageSubtasks, entriesByTask, followSuggestions, followUps, hiddenKeys, isOpenToday, linkedTasks, masterRows, masterTasks,
   openLinkCounts, prepRows, prepSuggestions, wouldLoop, masterEntries, nextStep, projectMarks, projectProgress, projectRows, projectSuggestions, categoryTasks,
   specialLinkKey, specialsOn, suggestions, todaySuggestions, visibleEvents, weekDeadlines, type ArchiveQuery, type Snapshot,
@@ -18,7 +18,7 @@ function entry(id: string, taskId: string, day: string): Entry {
   return { id, type: 'entry', updatedAt: 1, taskId, day, createdAt: 1 };
 }
 function snap(tasks: Task[], entries: Entry[] = [], specials: Special[] = []): Snapshot {
-  return { tasks, categories: [], projects: [], areas: [], entries, specials, hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], settings: DEFAULT_SETTINGS };
+  return { tasks, categories: [], projects: [], areas: [], entries, specials, hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], reviews: [], settings: DEFAULT_SETTINGS };
 }
 const states = (s: Snapshot, day: string) => dayItems(s, day, TODAY).map((i) => `${i.task.id}:${i.kind}:${i.state}`);
 
@@ -540,5 +540,28 @@ describe('for today', () => {
     expect(waitsTooLong({ ...t, pending: { who: 'Lena', since: now - 10 * day } }, now)).toBe(true);
     expect(waitsTooLong({ ...t, pending: { who: 'Lena', since: now - 30 * day, nudgedAt: now - 3 * day } }, now)).toBe(false);
     expect(waitsTooLong({ ...t, pending: { who: 'Lena', since: now - 30 * day, nudgedAt: now - 7 * day } }, now)).toBe(true);
+  });
+});
+
+describe('looking back on a week', () => {
+  it('knows what got done in it, what wandered along, and what might come first; and puts that first in the morning', () => {
+    const monday = '2026-11-16';
+    const tasks = [
+      task('a', { doneAt: 10, doneDay: '2026-11-17', projectId: 'p' }),
+      task('b', { doneAt: 11, doneDay: '2026-11-09' }),
+      task('c'),
+      task('d', { important: true }),
+    ];
+    const s = { ...snap(tasks, [entry('e1', 'c', '2026-11-17'), entry('e2', 'c', '2026-11-18')]), projects: [{ id: 'p', type: 'project', updatedAt: 1, name: 'Garten', createdAt: 1 } as Project] };
+    const look = weekLook(s, monday);
+    expect(look.done.map((t) => t.id)).toEqual(['a']);
+    expect(look.projects.map((p) => p.name)).toEqual(['Garten']);
+    expect(look.left.map((t) => t.id)).toEqual(['c']);
+    expect(look.candidates[0].id).toBe('c');
+    expect(REVIEW_QUESTIONS).toContain(reviewQuestion(monday));
+    // chosen to come first: first on the note of the next week
+    const got = morningSuggestions(s, '2026-11-23', 3, undefined, ['d']);
+    expect(got[0]).toMatchObject({ why: 'Vorrang diese Woche' });
+    expect(got[0].task.id).toBe('d');
   });
 });

@@ -3,7 +3,7 @@
 
 import { addDays, compareDays, daySearchText, parseDay, shortWeekday, weekDays, type DayKey } from './dates';
 import { choreDayView, planDone } from './chores';
-import type { Area, Award, CalEvent, Category, Chore, ChoreDay, ChoreTick, Thought, Thread, Deco, Entry, Hide, Project, Settings, Special, Task, TaskLink } from './model';
+import type { Area, Award, CalEvent, Category, Chore, ChoreDay, ChoreTick, Thought, Thread, Deco, Entry, Hide, Project, Review, Settings, Special, Task, TaskLink } from './model';
 
 export interface Snapshot {
   tasks: Task[];
@@ -20,6 +20,7 @@ export interface Snapshot {
   choreTicks: ChoreTick[];
   thoughts: Thought[];
   threads: Thread[];
+  reviews: Review[];
   settings: Settings;
 }
 
@@ -503,7 +504,7 @@ export interface Suggestion { task: Task; why: string }
  * days, what was left yesterday, a next step of a project, something important, then what has
  * stood in the list longest. Not what is in today already, waits, or is given away.
  */
-export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = entriesByTask(s.entries)): Suggestion[] {
+export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = entriesByTask(s.entries), focus: string[] = []): Suggestion[] {
   const byId = new Map(s.tasks.map((t) => [t.id, t]));
   const yesterday = addDays(today, -1);
   const openProjects = new Set(s.projects.filter((p) => !p.deleted && p.doneAt == null).map((p) => p.id));
@@ -516,6 +517,8 @@ export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = 
       if (!out.some((o) => o.task.id === t.id)) out.push({ task: t, why: why(t) });
     }
   };
+  // what the look back on last week said should come first
+  take(focus.map((id) => candidates.find((t) => t.id === id)).filter((t): t is Task => !!t), () => 'Vorrang diese Woche');
   const soon = candidates
     .filter((t) => t.deadline && compareDays(t.deadline, today) > 0 && compareDays(t.deadline, addDays(today, 4)) <= 0)
     .sort((a, b) => compareDays(a.deadline!, b.deadline!));
@@ -527,6 +530,53 @@ export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = 
   take(candidates.filter((t) => t.important).sort(byCreated), () => 'wichtig');
   take([...candidates].sort(byCreated), () => 'wartet schon lange in der Liste');
   return out;
+}
+
+// --- looking back on a week ------------------------------------------------------------------
+
+/** The questions of the week, one after the other (some to think about, some to plan with). */
+export const REVIEW_QUESTIONS = [
+  'Was hat dir diese Woche gutgetan?',
+  'Worauf bist du stolz?',
+  'Was hat mehr Kraft gekostet als gedacht?',
+  'Was war überraschend leicht?',
+  'Was hast du aufgeschoben – und warum?',
+  'Wofür bist du dankbar?',
+  'Was willst du nächste Woche anders machen?',
+  'Was könntest du abgeben oder lassen?',
+];
+export const reviewQuestion = (monday: DayKey) => REVIEW_QUESTIONS[Math.floor(parseDay(monday).getTime() / (7 * DAY_MS)) % REVIEW_QUESTIONS.length];
+
+export interface WeekLook {
+  done: Task[];
+  projects: Project[];
+  /** open tasks carried through the week most, without being done */
+  left: Task[];
+  /** what might come first next week */
+  candidates: Task[];
+}
+
+/** What a week brought: what got done (and in which projects), what stayed, and what might come first next. */
+export function weekLook(s: Snapshot, monday: DayKey, index = entriesByTask(s.entries)): WeekLook {
+  const sunday = addDays(monday, 6);
+  const inWeek = (d: DayKey | null | undefined) => !!d && compareDays(d, monday) >= 0 && compareDays(d, sunday) <= 0;
+  const live = s.tasks.filter((t) => !t.deleted && !t.smart);
+  const done = live.filter((t) => t.doneAt != null && inWeek(t.doneDay)).sort((a, b) => a.doneAt! - b.doneAt!);
+  const projectIds = [...new Set(done.map((t) => t.projectId).filter((id): id is string => !!id))];
+  const projects = projectIds.map((id) => s.projects.find((p) => p.id === id && !p.deleted)).filter((p): p is Project => !!p);
+  const days = (t: Task) => new Set((index.get(t.id) ?? []).filter((e) => !e.deleted && inWeek(e.day)).map((e) => e.day)).size;
+  const left = live.filter((t) => t.doneAt == null && days(t) >= 2).sort((a, b) => days(b) - days(a) || byCreated(a, b)).slice(0, 3);
+  const byId = new Map(s.tasks.map((t) => [t.id, t]));
+  const open = live.filter((t) => t.doneAt == null && !t.pending && !isWaiting(t, byId));
+  const next = addDays(sunday, 7);
+  const candidates: Task[] = [];
+  const add = (list: Task[]) => { for (const t of list) if (candidates.length < 8 && !candidates.includes(t)) candidates.push(t); };
+  add(open.filter((t) => t.deadline && compareDays(t.deadline, sunday) > 0 && compareDays(t.deadline, next) <= 0).sort((a, b) => compareDays(a.deadline!, b.deadline!)));
+  add(left.filter((t) => open.includes(t)));
+  add(open.filter((t) => t.next));
+  add(open.filter((t) => t.important).sort(byCreated));
+  add([...open].sort(byCreated));
+  return { done, projects, left, candidates };
 }
 
 /** "done": ticked a moment ago, struck through on its way out of the head of the week. */

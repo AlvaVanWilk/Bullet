@@ -3,6 +3,7 @@
 // is back). Nothing is written into the day by itself; put away, it is gone until
 // tomorrow (on this device).
 
+import { addDays, mondayOf } from '../lib/dates';
 import { entriesByTask, morningSuggestions, waitingTooLong } from '../lib/logic';
 import { store } from '../store/store';
 import { device, useNow, useObservable, useStore } from './state';
@@ -14,7 +15,9 @@ export function TodayNote(props: { today: string }) {
   const now = useNow();
   const dev = useObservable(device);
   if (dev.todayNoteClosed === props.today) return null;
-  const ideas = morningSuggestions(snap, props.today, 3, entriesByTask(snap.entries));
+  // what the look back on last week chose to come first
+  const focus = store.review(addDays(mondayOf(props.today), -7))?.focus ?? [];
+  const ideas = morningSuggestions(snap, props.today, 3, entriesByTask(snap.entries), focus);
   const chase = waitingTooLong(snap, Math.max(now, Date.now())).slice(0, 3);
   if (!ideas.length && !chase.length) return null;
   const close = () => device.set({ todayNoteClosed: props.today });

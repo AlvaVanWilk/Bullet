@@ -18,6 +18,7 @@ import { store } from '../store/store';
 import { GRID } from './baseline';
 import { DayHeading } from './DayHeading';
 import { TodayNote } from './TodayNote';
+import { reviewShows, WeekReview } from './Review';
 import { beyondContent, DecoLayer, onDecoMenu, onDecoPress } from './Deco';
 import { clickSuppressed, startDrag } from './drag';
 import { FollowToggle } from './Follow';
@@ -97,6 +98,7 @@ export function WeekView() {
               now={now}
             />
           ))}
+          {reviewShows(monday, today) && <WeekReview monday={monday} today={today} />}
           <div class="days-tail" aria-hidden="true" />
         </div>
       )}

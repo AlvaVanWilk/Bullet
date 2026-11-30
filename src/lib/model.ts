@@ -348,9 +348,24 @@ export interface Thread extends Base {
   createdAt: number;
 }
 
-export type AnyRecord = Task | Category | Project | Area | Entry | Special | Settings | Hide | Deco | Award | Chore | ChoreDay | ChoreTick | Thought | Thread;
+/**
+ * Looking back on a week (on its Sunday, or later): the question of the week and what was
+ * answered, a free note, and what should come first in the next week (`focus`, tasks).
+ * One per week (its id from its Monday).
+ */
+export interface Review extends Base {
+  type: 'review';
+  /** the Monday of the week */
+  week: DayKey;
+  question?: string | null;
+  answer?: string | null;
+  note?: string | null;
+  focus?: string[];
+}
+
+export type AnyRecord = Task | Category | Project | Area | Entry | Special | Settings | Hide | Deco | Award | Chore | ChoreDay | ChoreTick | Thought | Thread | Review;
 export type RecordType = AnyRecord['type'];
-export const RECORD_TYPES: RecordType[] = ['task', 'category', 'project', 'area', 'entry', 'special', 'settings', 'hide', 'deco', 'award', 'chore', 'choreday', 'choretick', 'thought', 'thread'];
+export const RECORD_TYPES: RecordType[] = ['task', 'category', 'project', 'area', 'entry', 'special', 'settings', 'hide', 'deco', 'award', 'chore', 'choreday', 'choretick', 'thought', 'thread', 'review'];
 
 export const SETTINGS_ID = 'settings';
 

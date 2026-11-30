@@ -9,7 +9,7 @@ import { canBeSubtask, deadlineFor, isWaiting, wouldLoop, type Snapshot } from '
 import { milestone, reachedOnChore, reachedOnDone, reachedOnNewDay, reachedOnProject, type Reached } from '../lib/milestones';
 import {
   DEFAULT_SETTINGS, SETTINGS_ID,
-  type AnyRecord, type Area, type Award, type Category, type Chore, type ChoreDay, type ChoreItem, type ChoreTick, type Deco, type Thought, type Thread, type Entry, type Hide,
+  type AnyRecord, type Area, type Award, type Category, type Chore, type ChoreDay, type ChoreItem, type ChoreTick, type Deco, type Thought, type Thread, type Review, type Entry, type Hide,
   type Project, type Settings, type Special, type Task, type TaskLink,
 } from '../lib/model';
 import { choreDayId, choreDayView, choreTickId, dayBudget, dueChores, planChores, shareOf, urgency } from '../lib/chores';
@@ -77,7 +77,7 @@ export class Store {
 
   snapshot(): Snapshot {
     if (this.snapshotCache?.version === this.version) return this.snapshotCache.snap;
-    const snap: Snapshot = { tasks: [], categories: [], projects: [], areas: [], entries: [], specials: [], hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], settings: DEFAULT_SETTINGS };
+    const snap: Snapshot = { tasks: [], categories: [], projects: [], areas: [], entries: [], specials: [], hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], reviews: [], settings: DEFAULT_SETTINGS };
     for (const r of this.records.values()) {
       switch (r.type) {
         case 'task': snap.tasks.push(r); break;
@@ -94,6 +94,7 @@ export class Store {
         case 'choretick': snap.choreTicks.push(r); break;
         case 'thought': snap.thoughts.push(r); break;
         case 'thread': snap.threads.push(r); break;
+        case 'review': snap.reviews.push(r); break;
         case 'settings': {
           const calendars = r.calendars && !Array.isArray(r.calendars) ? r.calendars : {};
           snap.settings = { ...DEFAULT_SETTINGS, ...r, calendars };
@@ -926,6 +927,23 @@ export class Store {
   }
 
   /** The thread between two (the same on every device, whichever end was first). */
+  /** The look back on a week (one per week, the same id on every device). */
+  review(week: DayKey): Review | undefined {
+    const r = this.records.get(stableId('rv', week));
+    return r?.type === 'review' && !r.deleted ? r : undefined;
+  }
+
+  updateReview(week: DayKey, patch: Partial<Pick<Review, 'question' | 'answer' | 'note' | 'focus'>>) {
+    const id = stableId('rv', week);
+    const had = this.review(week);
+    const next: Review = { id, type: 'review', updatedAt: 0, week, ...had, ...patch };
+    if (patch.answer !== undefined) next.answer = patch.answer?.trimEnd().slice(0, 6000) || null;
+    if (patch.note !== undefined) next.note = patch.note?.trimEnd().slice(0, 6000) || null;
+    if (patch.focus) next.focus = [...new Set(patch.focus)].slice(0, 3);
+    this.put(next);
+    this.changed(true);
+  }
+
   threadId(projectId: string, a: string, b: string): string {
     const [x, y] = a < b ? [a, b] : [b, a];
     return stableId('th', `${projectId}|${x}|${y}`);

@@ -55,7 +55,7 @@ export function beyondContent(row: HTMLElement, x: number): boolean {
 function isFreeSpot(target: EventTarget | null, x: number): boolean {
   const t = target as HTMLElement | null;
   if (!t?.closest) return false;
-  if (t.closest('button, input, textarea, select, a, label, form, .postit, .fan-layer, .award-note, .today-write, .deco-piece.selected')) return false;
+  if (t.closest('button, input, textarea, select, a, label, form, .postit, .fan-layer, .award-note, .today-write, .deco-piece.selected, .today-postit, .week-review')) return false;
   const row = t.closest<HTMLElement>('.dtask, .day-events li, .day-specials li');
   if (row) return beyondContent(row, x);
   return !t.closest('li');

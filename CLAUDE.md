@@ -238,6 +238,13 @@ Bedienung und Einrichtung: `README.md`.
   Tinte „geschafft ✓“ (geht wieder, wenn Neues dazukommt); ein Seitenwechsel legt die neue
   Seite kurz von der Seite auf; was in heute gezogen wird, lässt den Tag kurz warm
   aufleuchten; Knöpfe geben unter dem Finger nach.
+- Wochenrückschau (`review`, `src/ui/Review.tsx`, `weekLook`): ab Sonntag (und in jeder vergangenen Woche)
+  unter dem letzten Tag eine Fineliner-Box „Rückschau · KW n“: geschafft (bis 10, „und noch n mehr“),
+  vorangekommene Projekte mit Bild, mitgewandert (offen an ≥ 2 Tagen der Woche), die Frage der Woche
+  (wechselt reihum, `REVIEW_QUESTIONS`, mal zum Nachdenken, mal zum Planen; die gestellte bleibt mit
+  der Antwort gespeichert) mit Schreiblinien, „Vorrang nächste Woche“ (bis zu drei Aufgaben antippen;
+  stehen in der Woche darauf zuerst auf dem Zettel „für heute“) und „Was sonst noch zur Woche?“. Ein
+  Datensatz pro Woche (id aus dem Montag). Keine Zahlen zum Hochzählen.
 - Tage als „6 DIENSTAG“ (oder „DIENSTAG 6“) in Kapitälchen; Hervorhebung wählbar
   (grauer Marker, Marker in Wochenfarbe, gerader Strich, Striche links/rechts, Rahmen).
 - Besonderes in Grau, ohne Sternchen.
