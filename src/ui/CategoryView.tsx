@@ -18,6 +18,7 @@ import { NewLine } from './NewLine';
 import { CategorySymbol, ProjectIcon } from './ProjectIcon';
 import { Lead } from './Projects';
 import { ui, useNow, useStore, useToday } from './state';
+import { PickButton } from './Select';
 import { AddLine } from './Suggest';
 
 export function CategoryView(props: { id: string }) {
@@ -50,6 +51,7 @@ export function CategoryView(props: { id: string }) {
         <li
           class={`row ${sub ? 'sub' : ''} ${t.pending && t.doneAt == null ? 'pending' : ''}`}
           data-note={t.note ? t.id : undefined}
+          data-row={t.smart ? undefined : t.id}
           data-drop={takes ? 'subtask' : undefined}
           data-task={takes ? t.id : undefined}
           onPointerDown={(e) => t.doneAt == null && startDrag(e, e.currentTarget as HTMLElement, { taskId: t.id, text: t.text, from: 'category', color: color.ink })}
@@ -80,6 +82,7 @@ export function CategoryView(props: { id: string }) {
           </span>
         )}
         <h1 class="cat-title"><span>{cat.name}</span></h1>
+        <PickButton class="in-head" />
         <button type="button" class="ghost-btn close-x" aria-label="Zur Woche" onClick={() => ui.set({ view: { kind: 'week' } })}>✕</button>
       </header>
       <div class="cat-page paper" data-paper={snap.settings.paperMain} data-drop="category" data-cat={cat.id} data-scroll>

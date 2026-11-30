@@ -78,6 +78,7 @@ export function FollowRows(props: {
           <Fragment key={key}>
             <li
               class="row follow"
+              data-row={f.task.id}
               style={{ '--depth': props.depth }}
               onClick={(e) => openNote(f.task.id, e.currentTarget as HTMLElement)}
             >

@@ -189,6 +189,13 @@ Bedienung und Einrichtung: `README.md`.
   Vorschau wie es aussieht, unten „als Bild“ (PNG, sehr lang → mehrere) oder „als PDF“
   (A4-Seiten als Bilder, `src/lib/pdf.ts`), dann das Teilen-Menü des Geräts (Claude, Mail,
   Dateien, Drucken; ohne Menü: Download).
+- Mehrere Aufgaben auswählen (`src/ui/Select.tsx`): Knopf mit gestricheltem Rahmen und Haken im Kopf
+  der Masterliste (neben dem Besen), der Projektseite und der Kategorienseite, oder im Post-it einer
+  Aufgabe (wählt sie gleich mit). Dann markiert ein Tipp auf eine Aufgabenzeile sie (wie mit Textmarker),
+  überall wo Aufgaben stehen (Liste, Projekt, Kategorie, Unteraufgaben, Folgeaufgaben, Archiv, Wartet);
+  nichts lässt sich dabei ziehen. Unten ein Zettel: „n ausgewählt“, ✓ erledigt, in heute, verschieben …
+  (Projekt – mit Bereichen dann Bereich wählen –, ohne Projekt, Kategorie, ohne Kategorie), löschen
+  (zweimal tippen), fertig (auch Esc). Die smarte Haushaltsaufgabe ist nicht wählbar.
 - Post-it einer Aufgabe: Kategorie, Projekt und Bereich je als Auswahlmenü (mit „ohne“).
   In der Notiz beendet Enter die Eingabe, Shift+Enter macht eine neue Zeile. Erledigte
   Aufgaben haben „wieder offen“ (außer im Tag, dort ist das Kästchen).

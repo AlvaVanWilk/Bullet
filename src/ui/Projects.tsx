@@ -28,6 +28,7 @@ import { ICONS, OWN, ProjectIcon } from './ProjectIcon';
 import { ui, useNow, useStore, useToday, useUi } from './state';
 import { AddLine } from './Suggest';
 import { ShareButton } from './Share';
+import { PickButton } from './Select';
 
 const rectOf = (el: EventTarget | null) => (el as HTMLElement).getBoundingClientRect();
 
@@ -145,6 +146,7 @@ export function ProjectCard(props: { id: string; close: () => void }) {
         key={t.id}
         class={`row pslip-row ${t.id === next?.id ? 'is-next' : ''} ${sub ? 'sub' : ''} ${t.pending ? 'pending' : ''}`}
         data-note={t.note ? t.id : undefined}
+        data-row={t.smart ? undefined : t.id}
         onPointerDown={(e) => startDrag(e, e.currentTarget as HTMLElement, { taskId: t.id, text: t.text, from: 'project', color: color?.ink })}
         onClick={(e) => {
           if (clickSuppressed()) return;
@@ -344,6 +346,7 @@ export function ProjectView(props: { id: string; page?: 'ideas' }) {
           </h1>
           {total > 0 && <span class="proj-progress">{done} von {total} erledigt</span>}
         </div>
+        {props.page !== 'ideas' && <PickButton class="in-head" />}
         <button type="button" class="ghost-btn close-x" aria-label="Zur Woche" onClick={() => ui.set({ view: { kind: 'week' } })}>✕</button>
       </header>
       {props.page === 'ideas' ? (
@@ -429,6 +432,7 @@ function ProjectTasks(props: ListProps & { rows: ListRow[] }) {
         <li
           class={`row ${sub ? 'sub' : ''} ${t.pending && t.doneAt == null ? 'pending' : ''} ${leaving ? 'leaving' : ''}`}
           data-note={t.note ? t.id : undefined}
+          data-row={t.smart ? undefined : t.id}
           data-drop={takes ? 'subtask' : undefined}
           data-task={takes ? t.id : undefined}
           onPointerDown={(e) => t.doneAt == null && startDrag(e, e.currentTarget as HTMLElement, { taskId: t.id, text: t.text, from: 'project', color: color?.ink })}

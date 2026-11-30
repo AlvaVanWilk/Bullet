@@ -75,7 +75,8 @@ if (typeof document !== 'undefined') {
 }
 
 export function startDrag(e: PointerEvent, row: HTMLElement, source: DragSource) {
-  if (e.button !== 0 || g) return;
+  // while choosing several tasks, a row is only tapped (see Select.tsx)
+  if (e.button !== 0 || g || document.body.classList.contains('picking')) return;
   if ((e.target as HTMLElement).closest('button, input, textarea, select')) return;
   g = {
     pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,

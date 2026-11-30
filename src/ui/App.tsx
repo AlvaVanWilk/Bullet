@@ -23,6 +23,7 @@ import { PostItLayer } from './PostIt';
 import { ProjectView } from './Projects';
 import { SettingsSheet } from './Settings';
 import { ShareSheet } from './Share';
+import { PickBar } from './Select';
 import { NoteHover } from './NoteHover';
 import { Sidebar } from './Sidebar';
 import { SubtaskQuestion } from './SubtaskQuestion';
@@ -119,6 +120,7 @@ export function App() {
       <AwardNote />
       <SubtaskQuestion />
       <ShareSheet />
+      <PickBar />
       <NoteHover />
       {STAGE === 'test' && <div class="test-badge" aria-hidden="true">Test</div>}
     </div>

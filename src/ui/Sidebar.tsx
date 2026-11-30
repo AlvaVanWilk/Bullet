@@ -20,6 +20,7 @@ import { SubtaskListRows } from './Subtasks';
 import { HouseIcon, CleanDoodle } from './Household';
 import { allClean, dueChores, isPlanned, planDone } from '../lib/chores';
 import { device, ui, useDevice, useNow, useStore, useToday, useUi } from './state';
+import { PickButton } from './Select';
 
 const SWAP_MS = 640;
 const BACK = 'translate(7px, 9px) rotate(0.9deg)';
@@ -303,6 +304,7 @@ function MasterList(props: { active: boolean }) {
         <li
           class={`row ${editing ? 'editing' : ''} ${sweeping && isStruck ? 'swept' : ''} ${t.pending && t.doneAt == null ? 'pending' : ''}`}
           data-note={t.note ? t.id : undefined}
+          data-row={t.smart ? undefined : t.id}
           // a task dragged onto a next step goes into its project
           data-drop={project ? 'project' : undefined}
           data-project={project?.id}
@@ -359,6 +361,7 @@ function MasterList(props: { active: boolean }) {
         >
           <BroomIcon />
         </button>
+        <PickButton />
       </h2>
       <ul class="task-list" ref={listRef} data-scroll>
         {entries.map((entry) => {

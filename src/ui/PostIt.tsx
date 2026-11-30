@@ -28,6 +28,7 @@ import { movePick, SuggestList } from './Suggest';
 import { ChoreMinutesNote, ChoreNote, ChoresTodayNote } from './Household';
 import { ThoughtNote, ThreadNote } from './Ideas';
 import { longDay, ShareButton } from './Share';
+import { startPicking } from './Select';
 
 const WIDTH = 312;
 
@@ -358,6 +359,20 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
         >
           <ShareIcon />
         </button>
+        {!task.smart && (
+          <button
+            type="button"
+            class="note-btn icon-btn pick-open"
+            aria-label="mehrere auswählen, mit dieser"
+            title="mehrere auswählen (mit dieser): löschen, verschieben …"
+            onClick={() => { props.close(); startPicking(task.id); }}
+          >
+            <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
+              <rect x="3" y="4" width="15" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2.4" />
+              <path d="M6.5 10.5 L9 13 L14 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        )}
       </div>
     </div>
   );

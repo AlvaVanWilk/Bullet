@@ -894,3 +894,34 @@
 .share-with-label { display: inline-flex; align-items: center; gap: 6px; }
 .share-open svg path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .handbox-head > .share-open { min-height: 0; height: 30px; width: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--paper); color: var(--ink-soft); display: grid; place-items: center; }
+
+/* choosing several tasks: the button in a head, the strip at the foot */
+.pick-btn { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); cursor: pointer; flex: none; }
+.pick-btn.on { color: var(--ink); background: color-mix(in srgb, var(--postit, #f6e7a1) 80%, transparent); }
+@media (hover: hover) { .pick-btn:hover { background: rgba(43, 43, 48, 0.06); } }
+.pick-btn.in-head { margin-left: auto; margin-right: 4px; align-self: center; }
+body.picking [data-row] { cursor: pointer; }
+.pick-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%) rotate(-0.4deg);
+  z-index: 70;
+  max-width: calc(100vw - 32px);
+  padding: 10px 14px;
+  background: var(--postit, #f6e7a1);
+  border-radius: 4px 4px 14px 4px;
+  box-shadow: 0 6px 18px rgba(60, 45, 20, 0.28);
+  font-size: 17px;
+  animation: pick-in 0.2s ease-out both;
+}
+@keyframes pick-in { from { opacity: 0; transform: translate(-50%, 12px) rotate(-0.4deg); } }
+.pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pick-count { margin-right: 6px; font-size: 18px; }
+.pick-bar .chip { font-size: 16px; }
+.pick-bar .chip:disabled { opacity: 0.4; }
+.pick-bar .chip.danger { color: var(--red); }
+.pick-bar .chip.sure { background: var(--red); color: var(--paper); }
+.pick-panel { max-height: 46vh; overflow: auto; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px dashed rgba(43, 43, 48, 0.25); }
+.pick-panel .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.pick-project { display: inline-flex; align-items: center; gap: 4px; }
