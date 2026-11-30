@@ -45,6 +45,8 @@ export interface Task extends Base {
   after?: string[];
   /** The day a deadline was pushed on to the next: ">" in its box that day; the deadline stays. */
   deferredOn?: DayKey | null;
+  /** How often it had been carried on when "passt so" was said to the hint about it (it comes back later). */
+  carryOk?: number | null;
   /** The project the task belongs to: in the master list it stands only inside its project. */
   projectId?: string | null;
   /**

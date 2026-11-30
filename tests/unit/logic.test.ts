@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carriedCount, carryHintDue,
   ALL_DONE, archiveList, areaRows, categoryProjects, categoryRows, dayItems, daySubtasks, deadlineFor, nestDayItems, pageSubtasks, entriesByTask, followSuggestions, followUps, hiddenKeys, isOpenToday, linkedTasks, masterRows, masterTasks,
   openLinkCounts, prepRows, prepSuggestions, wouldLoop, masterEntries, nextStep, projectMarks, projectProgress, projectRows, projectSuggestions, categoryTasks,
   specialLinkKey, specialsOn, suggestions, todaySuggestions, visibleEvents, weekDeadlines, type ArchiveQuery, type Snapshot,
@@ -494,5 +495,22 @@ describe('sweeping the list', () => {
     expect(archiveList(swept, ALL_DONE).map((t) => t.id)).toEqual(['a']);
     const doneLater = { ...swept, tasks: [...swept.tasks, task('c', { doneAt: NOW + 5, doneDay: TODAY })] };
     expect(masterTasks(doneLater, NOW + 10).map((t) => t.id)).toEqual(['b', 'c']);
+  });
+});
+
+describe('carried on', () => {
+  it('counts the past days a task stood in undone, and asks from five on (again five after "passt so")', () => {
+    const t = task('t');
+    const es = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-09'].map((d, i) => entry(`e${i}`, 't', d));
+    expect(carriedCount(t, es, '2026-11-09')).toBe(5);
+    expect(carryHintDue(t, 5)).toBe(true);
+    expect(carryHintDue(t, 4)).toBe(false);
+    expect(carryHintDue({ ...t, carryOk: 5 }, 7)).toBe(false);
+    expect(carryHintDue({ ...t, carryOk: 5 }, 10)).toBe(true);
+    // given away or done: no question
+    expect(carryHintDue({ ...t, pending: { who: 'Lena', since: 0 } }, 9)).toBe(false);
+    expect(carriedCount({ ...t, doneAt: 5, doneDay: '2026-11-06' }, es, '2026-11-09')).toBe(0);
+    // done afterwards on a day: that day does not count as carried
+    expect(carriedCount(t, [...es, { ...entry('r', 't', '2026-11-01'), retro: true }], '2026-11-09')).toBe(5);
   });
 });

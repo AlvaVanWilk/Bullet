@@ -196,6 +196,12 @@ Bedienung und Einrichtung: `README.md`.
   nichts lässt sich dabei ziehen. Unten ein Zettel: „n ausgewählt“, ✓ erledigt, in heute, verschieben …
   (Projekt – mit Bereichen dann Bereich wählen –, ohne Projekt, Kategorie, ohne Kategorie), löschen
   (zweimal tippen), fertig (auch Esc). Die smarte Haushaltsaufgabe ist nicht wählbar.
+- Oft mitgenommen (`carriedCount`, `carryHintDue` in logic.ts): Stand eine offene Aufgabe an 5 vergangenen
+  Tagen im Tag, ohne dort erledigt zu werden (Deadlines, die von selbst wandern, zählen nicht), fragt ihr
+  Post-it oben leise: „Schon n× mitgenommen. Vielleicht kleiner machen, abgeben – oder ist sie gar nicht
+  mehr nötig?“ mit „in Teile zerlegen“ (öffnet die Zeile für Unteraufgaben), „abgeben“ (wartet auf …),
+  „nicht mehr nötig“ (zweimal: löschen) und „passt so“ (`task.carryOk`; fragt erst 5 Tage später wieder).
+  Nicht bei wartenden und nicht bei der Haushaltsaufgabe.
 - Post-it einer Aufgabe: Kategorie, Projekt und Bereich je als Auswahlmenü (mit „ohne“).
   In der Notiz beendet Enter die Eingabe, Shift+Enter macht eine neue Zeile. Erledigte
   Aufgaben haben „wieder offen“ (außer im Tag, dort ist das Kästchen).

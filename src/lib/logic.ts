@@ -395,6 +395,21 @@ function entryState(task: Task, entry: Entry, today: DayKey, laterEntryExists: b
   return task.pending ? 'pending' : 'dropped';
 }
 
+/**
+ * How often an open task was carried on: the past days it stood in and was not done there
+ * (left, or taken on to a later day). A deadline that wanders by itself does not count.
+ */
+export function carriedCount(task: Task, entries: Entry[] | undefined, today: DayKey): number {
+  if (task.doneAt != null || !entries) return 0;
+  const days = new Set(entries.filter((e) => !e.deleted && !e.retro && compareDays(e.day, today) < 0 && e.day !== task.doneDay).map((e) => e.day));
+  return days.size;
+}
+
+/** From how many carries on the post-it asks about it (again after "passt so", five later). */
+export const CARRY_HINT = 5;
+export const carryHintDue = (task: Task, carried: number) =>
+  !task.smart && !task.pending && task.doneAt == null && carried >= Math.max(CARRY_HINT, (task.carryOk ?? 0) + CARRY_HINT);
+
 export function entriesByTask(entries: Entry[]): Map<string, Entry[]> {
   const map = new Map<string, Entry[]>();
   for (const e of entries) {

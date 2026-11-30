@@ -9,7 +9,7 @@ import { CATEGORY_COLORS, categoryColor } from '../lib/colors';
 import { eventStartDay } from '../google/events';
 import { addDays, compareDays, parseDay, shortWeekday, timeLabel, weekdayName, type DayKey } from '../lib/dates';
 import {
-  dayItems, deadlineShowsOn, entriesByTask, isOpenToday, isWaiting, liveCategories, pendingNames, prepRows, prepSuggestions, seriesKey,
+  carriedCount, carryHintDue, dayItems, deadlineShowsOn, entriesByTask, isOpenToday, isWaiting, liveCategories, pendingNames, prepRows, prepSuggestions, seriesKey,
   specialLinkKey,
 } from '../lib/logic';
 import type { CalEvent, Special, Task, TaskLink } from '../lib/model';
@@ -63,6 +63,62 @@ export function PostItLayer() {
         {target.kind === 'thread' && <ThreadNote id={target.id} close={close} />}
         {target.kind === 'day' && <DayNote day={target.day} close={close} />}
       </Placed>
+    </div>
+  );
+}
+
+/**
+ * Carried on from day to day many times: the post-it asks, quietly, whether it should be smaller,
+ * given away or let go (as one does in a paper journal when migrating). "passt so" puts it off.
+ */
+function CarryHint(props: { task: Task; today: DayKey; close: () => void }) {
+  const snap = useStore();
+  const [sure, setSure] = useState(false);
+  const t = props.task;
+  const carried = carriedCount(t, entriesByTask(snap.entries).get(t.id), props.today);
+  if (!carryHintDue(t, carried)) return null;
+  const note = (e: Event) => (e.currentTarget as HTMLElement).closest('.note');
+  return (
+    <div class="carry-hint" role="note">
+      <p>Schon {carried}× mitgenommen. Vielleicht kleiner machen, abgeben – oder ist sie gar nicht mehr nötig?</p>
+      <div class="chips">
+        <button
+          type="button"
+          class="chip"
+          onClick={(e) => {
+            // the line for parts, opened and ready to write in
+            const n = note(e);
+            const open = [...(n?.querySelectorAll<HTMLButtonElement>('.pay-open') ?? [])].find((b) => b.textContent?.includes('Unteraufgabe'));
+            open?.click();
+            setTimeout(() => {
+              const input = n?.querySelector<HTMLInputElement>('.sub-section .prep-new');
+              input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+              input?.focus();
+            }, 30);
+          }}
+        >in Teile zerlegen</button>
+        <button
+          type="button"
+          class="chip"
+          onClick={(e) => {
+            const n = note(e);
+            const ask = n?.querySelector<HTMLButtonElement>('.note-pending .note-bang');
+            ask?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            if (ask?.getAttribute('aria-expanded') !== 'true') ask?.click();
+          }}
+        >abgeben</button>
+        <button
+          type="button"
+          class={`chip ${sure ? 'sure danger' : ''}`}
+          onClick={() => {
+            if (!sure) { setSure(true); return; }
+            void forgetPhotosOf(t.id);
+            store.deleteTask(t.id);
+            props.close();
+          }}
+        >{sure ? 'wirklich streichen?' : 'nicht mehr nötig'}</button>
+        <button type="button" class="chip ghost" onClick={() => store.updateTask(t.id, { carryOk: carried })}>passt so</button>
+      </div>
     </div>
   );
 }
@@ -250,6 +306,8 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
         }}
         aria-label="Notiz"
       />
+
+      <CarryHint task={task} today={today} close={props.close} />
 
       <div class="note-row">
         <button

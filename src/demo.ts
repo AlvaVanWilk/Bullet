@@ -113,6 +113,10 @@ export function seedDemo(today: DayKey) {
   }
   store.addEntry(kita.id, today);
   store.addEntry(CHORE_TASK_ID, today);
+  // carried on day after day: its post-it asks about it
+  const ordner = store.addTask('Ordner mit Versicherungen sortieren')!;
+  for (const n of [9, 8, 6, 5, 2, 1]) store.addEntry(ordner.id, addDays(today, -n));
+  store.addEntry(ordner.id, today);
   store.addSpecial('Namenstag Lisa', day(3), true);
 
   // what the example reached is already unlocked, without announcing it
