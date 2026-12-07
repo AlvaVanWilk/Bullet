@@ -114,12 +114,15 @@ export function restOfExercise(s: Snapshot, e: Exercise, today: DayKey): Rest {
 // The usual way to get stronger safely (ACSM, for adults and for women over 40 too): stay
 // in a range of 8–12 repetitions. As long as not every set reaches 12, keep the weight and
 // aim for one repetition more; once every set reaches 12, a little more weight (about 5 %,
-// in the steps machines have) and back to 8. The number of sets stays as it was (2–3 sets
-// are enough for most; adding sets is no aim in itself). Machines for endurance (levels,
-// minutes) just keep what was done last time.
+// in the steps machines have) and back to 8. Sets: several are better than one (2–4 per
+// exercise, ACSM), so the aim is 3: the first time 2, then one more set on a day the weight
+// stays (one change at a time, then the repetitions wait), never more than 3 suggested.
+// Machines for endurance (levels, minutes) just keep what was done last time.
 
 export const REP_LOW = 8;
 export const REP_HIGH = 12;
+/** the sets aimed for on a machine */
+export const SET_GOAL = 3;
 const ENDURANCE = new Set(['laufband', 'fahrrad', 'crosstrainer', 'matte']);
 const LEGS = new Set(['beinpresse', 'kniebeuge', 'adduktor']);
 
@@ -156,6 +159,10 @@ export function suggest(s: Snapshot, e: Exercise): Suggestion {
     return { weight: top < 0 ? Math.min(0, w) : w, reps: REP_LOW, sets, why: `Alle Sätze mit ${REP_HIGH} geschafft: etwas mehr Gewicht, dafür wieder ${REP_LOW} Wiederholungen.` };
   }
   const least = Math.min(...atTop.map((x) => x.r));
+  // the weight stays: fewer sets than aimed for → one set more (the repetitions as they were)
+  if (sets < SET_GOAL) {
+    return { weight: top, reps: Math.max(REP_LOW, Math.min(REP_HIGH, least)), sets: sets + 1, why: `Gleiches Gewicht, ein Satz mehr (auf ${SET_GOAL} hin).` };
+  }
   const reps = Math.min(REP_HIGH, Math.max(REP_LOW, least + 1));
   return { weight: top, reps, sets, why: least < REP_LOW ? `Gleiches Gewicht, auf ${REP_LOW} Wiederholungen kommen.` : 'Gleiches Gewicht, eine Wiederholung mehr.' };
 }

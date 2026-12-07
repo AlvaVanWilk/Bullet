@@ -81,10 +81,17 @@ describe('training', () => {
     expect(suggest(s.snapshot(), s.exercise(e.id)!)).toMatchObject({ weight: null, reps: 10, sets: 2 });
     let l = s.addSet(null, e.id, '2026-12-01', 30, 10)!;
     l = s.addSet(l.id, e.id, '2026-12-01', 30, 9)!;
-    expect(suggest(s.snapshot(), s.exercise(e.id)!)).toMatchObject({ weight: 30, reps: 10, sets: 2 });
+    // two sets: the weight stays, one set more (towards three), the repetitions as they were
+    expect(suggest(s.snapshot(), s.exercise(e.id)!)).toMatchObject({ weight: 30, reps: 9, sets: 3 });
+    let n = s.addSet(null, e.id, '2026-12-02', 30, 10)!;
+    n = s.addSet(n.id, e.id, '2026-12-02', 30, 10)!;
+    n = s.addSet(n.id, e.id, '2026-12-02', 30, 9)!;
+    // three sets: one repetition more, never a fourth set
+    expect(suggest(s.snapshot(), s.exercise(e.id)!)).toMatchObject({ weight: 30, reps: 10, sets: 3 });
     let m = s.addSet(null, e.id, '2026-12-04', 30, 12)!;
     m = s.addSet(m.id, e.id, '2026-12-04', 30, 12)!;
-    expect(suggest(s.snapshot(), s.exercise(e.id)!)).toMatchObject({ weight: 32.5, reps: 8, sets: 2 });
+    m = s.addSet(m.id, e.id, '2026-12-04', 30, 12)!;
+    expect(suggest(s.snapshot(), s.exercise(e.id)!)).toMatchObject({ weight: 32.5, reps: 8, sets: 3 });
     // help below zero: less help, at most none
     const k = s.addExercise('Klimmzug', 'klimmzug')!;
     s.addSet(null, k.id, '2026-12-04', -2.5, 12);

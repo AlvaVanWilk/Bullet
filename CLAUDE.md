@@ -360,13 +360,15 @@ Bedienung und Einrichtung: `README.md`.
   vorbelegt (Satz 1 mit der Empfehlung, weitere mit dem Gewicht des Satzes davor und den empfohlenen
   Wdh); ein leeres Feld nimmt das Graue. „✓ Satz speichern“ legt ihn gleich ab (der Eintrag steht
   sofort in der Tabelle), dann kommt die nächste Zeile; sind die empfohlenen Sätze geschafft, steht
-  grün „… geschafft. Noch einer muss nicht sein.“ und „abschließen“ ist der Hauptknopf. Gespeicherte
+  grün „… geschafft – mehr braucht es heute nicht.“ und „abschließen“ ist der Hauptknopf. Gespeicherte
   Sätze lassen sich mit × streichen. Ein Eintrag (`lift`) hält die Sätze (`rows`) und fasst sie
   zusammen (schwerstes Gewicht, die meisten Wdh daran, Zahl der Sätze).
   Empfehlung (`suggest`, doppelte Progression nach ACSM, 8–12 Wdh): Haben alle Sätze am schwersten
   Gewicht 12 geschafft → etwa 5 % mehr (Stufen 2,5 kg, Beine 5 kg; Gegengewicht: weniger Hilfe, höchstens
-  bis 0) und wieder 8 Wdh; sonst gleiches Gewicht, eine Wdh mehr (mindestens 8). Sätze wie beim letzten
-  Mal (1–3), kein Satz mehr als Ziel. Ausdauer/Stufen: wie zuletzt. Ruht der Muskel noch: Hinweis.
+  bis 0) und wieder 8 Wdh; sonst gleiches Gewicht und: weniger als 3 Sätze → ein Satz mehr (Wdh wie zuletzt),
+  sonst eine Wdh mehr (mindestens 8). Ziel 3 Sätze (`SET_GOAL`; erstes Mal 2), nie mehr als 3 vorgeschlagen;
+  immer nur eine Änderung auf einmal. Ausdauer/Stufen: wie zuletzt. Ruht der Muskel noch: Hinweis.
+  Geschafft: „Die 3 Sätze sind geschafft – mehr braucht es heute nicht.“
   Level (`levelOf`): 1-Wdh-Kraft (Epley) als Anteil des Körpergewichts gegen übliche Kraftstandards für
   Frauen (Anfängerin / Fortgeschrittene / Profi), für 42 Jahre um 7 % gesenkt; je Gerät (`STANDARDS`, nach
   Bild), Klimmzug als Anteil des gehobenen Körpers; keine Level für Ausdauer, Stufen, Matte. Auf der

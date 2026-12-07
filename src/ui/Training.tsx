@@ -361,7 +361,7 @@ export function SetsNote(props: { id: string; close: () => void }) {
         />
         <span class="tr-unit">Wdh</span>
       </div>
-      {enough && <p class="sets-enough">{aim.sets === 1 ? 'Der empfohlene Satz ist geschafft.' : `Die empfohlenen ${aim.sets} Sätze sind geschafft.`} Noch einer muss nicht sein.</p>}
+      {enough && <p class="sets-enough">{aim.sets === 1 ? 'Der Satz ist geschafft' : `Die ${aim.sets} Sätze sind geschafft`} – mehr braucht es heute nicht.</p>}
       <div class="note-actions">
         <button type="button" class={`note-btn ${enough ? '' : 'save'}`} disabled={!ok} onClick={saveSet}>✓ Satz speichern</button>
         <button type="button" class={`note-btn ${enough ? 'save' : ''}`} onClick={props.close}>{rows.length ? 'abschließen' : 'schließen'}</button>
