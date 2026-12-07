@@ -115,6 +115,14 @@ export function seedDemo(today: DayKey) {
   }
   store.addEntry(kita.id, today);
   store.addEntry(CHORE_TASK_ID, today);
+  // training: two machines with their way so far
+  const presse = store.addExercise('Beinpresse')!;
+  store.updateExercise(presse.id, { note: 'Sitz 5, Lehne 2' });
+  for (const [ago, w, r, st] of [[21, 60, 10, 3], [17, 60, 12, 3], [14, 65, 10, 3], [10, 65, 12, 3], [7, 70, 10, 3], [3, 70, 9, 3]] as const) {
+    store.addLift(presse.id, w, r, st, addDays(today, -ago));
+  }
+  const ruder = store.addExercise('Rudern sitzend')!;
+  for (const [ago, w, r] of [[17, 30, 12], [10, 32.5, 10], [3, 32.5, 12]] as const) store.addLift(ruder.id, w, r, null, addDays(today, -ago));
   // carried on day after day: its post-it asks about it
   const ordner = store.addTask('Ordner mit Versicherungen sortieren')!;
   for (const n of [9, 8, 6, 5, 2, 1]) store.addEntry(ordner.id, addDays(today, -n));

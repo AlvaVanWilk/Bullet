@@ -9,7 +9,7 @@ import { canBeSubtask, deadlineFor, isWaiting, wouldLoop, type Snapshot } from '
 import { milestone, reachedOnChore, reachedOnDone, reachedOnNewDay, reachedOnProject, type Reached } from '../lib/milestones';
 import {
   DEFAULT_SETTINGS, SETTINGS_ID,
-  type AnyRecord, type Area, type Award, type Category, type Chore, type ChoreDay, type ChoreItem, type ChoreTick, type Deco, type Thought, type Thread, type Review, type Entry, type Hide,
+  type AnyRecord, type Area, type Award, type Category, type Chore, type ChoreDay, type ChoreItem, type ChoreTick, type Deco, type Thought, type Thread, type Review, type Exercise, type Lift, type Entry, type Hide,
   type Project, type Settings, type Special, type Task, type TaskLink,
 } from '../lib/model';
 import { choreDayId, choreDayView, choreTickId, dayBudget, dueChores, planChores, shareOf, urgency } from '../lib/chores';
@@ -77,7 +77,7 @@ export class Store {
 
   snapshot(): Snapshot {
     if (this.snapshotCache?.version === this.version) return this.snapshotCache.snap;
-    const snap: Snapshot = { tasks: [], categories: [], projects: [], areas: [], entries: [], specials: [], hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], reviews: [], settings: DEFAULT_SETTINGS };
+    const snap: Snapshot = { tasks: [], categories: [], projects: [], areas: [], entries: [], specials: [], hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], reviews: [], exercises: [], lifts: [], settings: DEFAULT_SETTINGS };
     for (const r of this.records.values()) {
       switch (r.type) {
         case 'task': snap.tasks.push(r); break;
@@ -95,6 +95,8 @@ export class Store {
         case 'thought': snap.thoughts.push(r); break;
         case 'thread': snap.threads.push(r); break;
         case 'review': snap.reviews.push(r); break;
+        case 'exercise': snap.exercises.push(r); break;
+        case 'lift': snap.lifts.push(r); break;
         case 'settings': {
           const calendars = r.calendars && !Array.isArray(r.calendars) ? r.calendars : {};
           snap.settings = { ...DEFAULT_SETTINGS, ...r, calendars };
@@ -927,6 +929,70 @@ export class Store {
   }
 
   /** The thread between two (the same on every device, whichever end was first). */
+  // --- training ---------------------------------------------------------------------------
+
+  exercise(id: string): Exercise | undefined {
+    const r = this.records.get(id);
+    return r?.type === 'exercise' && !r.deleted ? r : undefined;
+  }
+
+  addExercise(name: string): Exercise | null {
+    const clean = name.trim().slice(0, 120);
+    if (!clean) return null;
+    const e: Exercise = { id: newId(), type: 'exercise', updatedAt: 0, name: clean, createdAt: this.now() };
+    this.put(e);
+    this.markFresh(e.id);
+    this.changed(true);
+    return e;
+  }
+
+  updateExercise(id: string, patch: Partial<Pick<Exercise, 'name' | 'unit' | 'note'>>) {
+    const e = this.exercise(id);
+    if (!e) return;
+    const next = { ...e, ...patch };
+    if (patch.name !== undefined) next.name = patch.name.trim().slice(0, 120) || e.name;
+    if (patch.note !== undefined) next.note = patch.note?.trim().slice(0, 1000) || null;
+    this.put(next);
+    this.changed(true);
+  }
+
+  /** A machine gone, with all its times. */
+  deleteExercise(id: string) {
+    const e = this.exercise(id);
+    if (!e) return;
+    this.put({ ...e, deleted: true });
+    for (const r of [...this.records.values()]) if (r.type === 'lift' && !r.deleted && r.exerciseId === id) this.put({ ...r, deleted: true });
+    this.changed(true);
+  }
+
+  /** A new time on a machine (never instead of an old one). */
+  addLift(exerciseId: string, weight: number, reps: number, sets: number | null, day: DayKey): Lift | null {
+    if (!this.exercise(exerciseId) || !(weight >= 0) || !(reps > 0)) return null;
+    const l: Lift = {
+      id: newId(), type: 'lift', updatedAt: 0, exerciseId, day,
+      weight: Math.round(weight * 100) / 100, reps: Math.round(reps), sets: sets && sets > 0 ? Math.round(sets) : null, createdAt: this.now(),
+    };
+    this.put(l);
+    this.markFresh(l.id);
+    this.changed(true);
+    return l;
+  }
+
+  /** A time put right (a typo): only that one changes. */
+  updateLift(id: string, patch: Partial<Pick<Lift, 'weight' | 'reps' | 'sets' | 'day'>>) {
+    const r = this.records.get(id);
+    if (r?.type !== 'lift' || r.deleted) return;
+    this.put({ ...r, ...patch });
+    this.changed(true);
+  }
+
+  deleteLift(id: string) {
+    const r = this.records.get(id);
+    if (r?.type !== 'lift' || r.deleted) return;
+    this.put({ ...r, deleted: true });
+    this.changed(true);
+  }
+
   /** The look back on a week (one per week, the same id on every device). */
   review(week: DayKey): Review | undefined {
     const r = this.records.get(stableId('rv', week));

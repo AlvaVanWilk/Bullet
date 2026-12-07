@@ -3,7 +3,7 @@
 
 import { addDays, compareDays, daySearchText, parseDay, shortWeekday, weekDays, type DayKey } from './dates';
 import { choreDayView, planDone } from './chores';
-import type { Area, Award, CalEvent, Category, Chore, ChoreDay, ChoreTick, Thought, Thread, Deco, Entry, Hide, Project, Review, Settings, Special, Task, TaskLink } from './model';
+import type { Area, Award, CalEvent, Category, Chore, ChoreDay, ChoreTick, Thought, Thread, Deco, Entry, Hide, Project, Review, Exercise, Lift, Settings, Special, Task, TaskLink } from './model';
 
 export interface Snapshot {
   tasks: Task[];
@@ -21,6 +21,8 @@ export interface Snapshot {
   thoughts: Thought[];
   threads: Thread[];
   reviews: Review[];
+  exercises: Exercise[];
+  lifts: Lift[];
   settings: Settings;
 }
 

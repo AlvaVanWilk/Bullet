@@ -28,11 +28,15 @@ export type PostItTarget =
   | { kind: 'thought'; id: string; rect: DOMRect }
   /** a thread there: its writing, pen, line */
   | { kind: 'thread'; id: string; rect: DOMRect }
+  /** a machine of the training: name, setup, unit */
+  | { kind: 'exercise'; id: string; rect: DOMRect }
+  /** one time on a machine: put right or take away */
+  | { kind: 'lift'; id: string; rect: DOMRect }
   /** a day, tapped on its name: share it */
   | { kind: 'day'; day: string; rect: DOMRect };
 
 export interface UiState {
-  view: { kind: 'week' } | { kind: 'category'; id: string } | { kind: 'project'; id: string; page?: 'ideas' } | { kind: 'archive' } | { kind: 'waiting' } | { kind: 'household' };
+  view: { kind: 'week' } | { kind: 'category'; id: string } | { kind: 'project'; id: string; page?: 'ideas' } | { kind: 'archive' } | { kind: 'waiting' } | { kind: 'household' } | { kind: 'training' };
   /** 0 = this week, -1 = last week … */
   weekOffset: number;
   postIt: PostItTarget | null;

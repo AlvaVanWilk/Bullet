@@ -363,9 +363,34 @@ export interface Review extends Base {
   focus?: string[];
 }
 
-export type AnyRecord = Task | Category | Project | Area | Entry | Special | Settings | Hide | Deco | Award | Chore | ChoreDay | ChoreTick | Thought | Thread | Review;
+/** A machine (or exercise) at the gym: its name, what its numbers mean, how it is set up. */
+export interface Exercise extends Base {
+  type: 'exercise';
+  name: string;
+  /** what the weight is counted in: kg (none) or a level of the machine */
+  unit?: 'kg' | 'stufe' | null;
+  /** how it is set up (seat, back rest …) */
+  note?: string | null;
+  createdAt: number;
+}
+
+/**
+ * One time on a machine: the weight, how many repetitions (and sets). Each is a record of
+ * its own: a new one never overwrites an old one, so the way there stays to be seen.
+ */
+export interface Lift extends Base {
+  type: 'lift';
+  exerciseId: string;
+  day: DayKey;
+  weight: number;
+  reps: number;
+  sets?: number | null;
+  createdAt: number;
+}
+
+export type AnyRecord = Task | Category | Project | Area | Entry | Special | Settings | Hide | Deco | Award | Chore | ChoreDay | ChoreTick | Thought | Thread | Review | Exercise | Lift;
 export type RecordType = AnyRecord['type'];
-export const RECORD_TYPES: RecordType[] = ['task', 'category', 'project', 'area', 'entry', 'special', 'settings', 'hide', 'deco', 'award', 'chore', 'choreday', 'choretick', 'thought', 'thread', 'review'];
+export const RECORD_TYPES: RecordType[] = ['task', 'category', 'project', 'area', 'entry', 'special', 'settings', 'hide', 'deco', 'award', 'chore', 'choreday', 'choretick', 'thought', 'thread', 'review', 'exercise', 'lift'];
 
 export const SETTINGS_ID = 'settings';
 

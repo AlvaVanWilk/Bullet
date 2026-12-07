@@ -42,7 +42,7 @@ Bedienung und Einrichtung: `README.md`.
   alles, auch die Unteraufgaben unter ihrer Aufgabe im Tag.
 - Rechts an der Hauptseite stecken Laschen wie Klebe-Fähnchen, mit gezeichneten Symbolen
   statt Schrift: von oben: Kästchen = Planer (Woche; schon offen → aktuelle Woche), Haus = Haushalt,
-  Sanduhr = Wartet, Kiste = Archiv (eine eigene Seite). Das Archiv bleibt immer die unterste
+  Sanduhr = Wartet, Hantel = Training, Kiste = Archiv (eine eigene Seite). Das Archiv bleibt immer die unterste
   Lasche, auch bei neuen (außer die Nutzerin sagt es ausdrücklich anders). Die aktive liegt vorn auf dem Papier.
 - Folgeaufgaben (`task.after`): Eine Aufgabe, die noch auf offene „Mütter“ wartet, steht
   nicht in der Masterliste. Ein kleiner, mit Fineliner gezeichneter abbiegender Pfeil
@@ -347,6 +347,16 @@ Bedienung und Einrichtung: `README.md`.
   Aufgabe), damit zwei Geräte sich nicht überschreiben; der Tagesplan (`choreday`) hält nur, was
   geplant ist. Wird nie von selbst in den Tag geschrieben (keine Deadline, kein Druck). Deko-
   Überraschungen auch aus dem Haushalt (`reachedOnChore`). Keine Räume, keine Familie (vorerst).
+- Training (`exercise`, `lift`, `src/lib/training.ts`, `src/ui/Training.tsx`): eigene Lasche mit gezeichneter
+  Hantel (über dem Archiv). Oben „+ Gerät oder Übung …“; pro Gerät eine Fineliner-Box (Name in
+  Kapitälchen; antippen → Zettel: Name, Einstellung wie „Sitz 5“, Einheit kg oder Stufe, löschen mit allen
+  Einträgen). In der Box eine Zeile „__ kg × __ Wdh × __ Sätze“ (Sätze freiwillig; leer = wie zuletzt,
+  die letzten Werte stehen blass darin; „= wie zuletzt“ trägt sie unverändert ein), darunter ein kleiner
+  von Hand gezogener Verlauf des Gewichts und alle Einträge, neueste zuerst (6, dann „alle n“). Jeder
+  Eintrag ist ein eigener Datensatz, nichts wird überschrieben. Besser als beim Mal davor → diese Zahl
+  grün und fett (Gewicht höher; Wdh mehr bei nicht weniger Gewicht; Sätze mehr bei nicht weniger von
+  beidem); schwerer als je zuvor → kleiner goldener Stern. Schlechteres wird nie markiert. Eintrag
+  antippen → Zettel zum Berichtigen (Zahlen, Tag) oder Löschen.
 - Vorplanen künftiger Tage ist (vorerst) nicht vorgesehen. Vorausblättern in kommende
   Wochen geht, aber dort steht nur der Kopf (Wochenübersicht mit Terminen, Deadlines,
   Besonderem), keine Tage – Tage gibt es immer nur bis heute.

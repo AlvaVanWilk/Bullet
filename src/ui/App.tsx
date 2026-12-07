@@ -18,6 +18,7 @@ import { onSynced } from '../server';
 import { QrSheet } from './Pay';
 import { PageTabs } from './PageTabs';
 import { HouseholdView } from './Household';
+import { TrainingView } from './Training';
 import { PhotoViewer } from './Photos';
 import { PostItLayer } from './PostIt';
 import { ProjectView } from './Projects';
@@ -108,6 +109,7 @@ export function App() {
           : state.view.kind === 'archive' ? <ArchiveView />
           : state.view.kind === 'waiting' ? <WaitingView />
           : state.view.kind === 'household' ? <HouseholdView />
+          : state.view.kind === 'training' ? <TrainingView />
           : <WeekView />}
       </main>
       <PageTabs />

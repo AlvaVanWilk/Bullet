@@ -29,6 +29,7 @@ import { ChoreMinutesNote, ChoreNote, ChoresTodayNote } from './Household';
 import { ThoughtNote, ThreadNote } from './Ideas';
 import { longDay, ShareButton } from './Share';
 import { startPicking } from './Select';
+import { ExerciseNote, LiftNote } from './Training';
 
 const WIDTH = 312;
 
@@ -62,6 +63,8 @@ export function PostItLayer() {
         {target.kind === 'thought' && <ThoughtNote id={target.id} close={close} />}
         {target.kind === 'thread' && <ThreadNote id={target.id} close={close} />}
         {target.kind === 'day' && <DayNote day={target.day} close={close} />}
+        {target.kind === 'exercise' && <ExerciseNote id={target.id} close={close} />}
+        {target.kind === 'lift' && <LiftNote id={target.id} close={close} />}
       </Placed>
     </div>
   );
