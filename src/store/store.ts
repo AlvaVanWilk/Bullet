@@ -4,6 +4,7 @@
 import { createStore, get, set } from 'idb-keyval';
 import { compareDays, dayKey, type DayKey } from '../lib/dates';
 import { newId, stableId } from '../lib/ids';
+import { readBang } from '../lib/bang';
 import { nextFreeColor, PROJECT_COLORS, projectInk } from '../lib/colors';
 import { canBeSubtask, deadlineFor, isWaiting, wouldLoop, type Snapshot } from '../lib/logic';
 import { milestone, reachedOnChore, reachedOnDone, reachedOnNewDay, reachedOnProject, type Reached } from '../lib/milestones';
@@ -177,12 +178,13 @@ export class Store {
   }
 
   addTask(text: string, categoryId: string | null = null, extra: Partial<Pick<Task, 'deadline' | 'link' | 'after' | 'projectId' | 'areaId' | 'parentId'>> = {}): Task | null {
-    const clean = text.trim();
+    // an "!" written with it: important (and taken off the words)
+    const { text: clean, important } = readBang(text);
     if (!clean) return null;
     // written into a project without a category of its own: it takes the project's
     const category = categoryId ?? (extra.projectId ? this.project(extra.projectId)?.categoryId ?? null : null);
     const task: Task = {
-      id: newId(), type: 'task', updatedAt: 0, text: clean, categoryId: category, important: false,
+      id: newId(), type: 'task', updatedAt: 0, text: clean, categoryId: category, important,
       deadline: null, createdAt: this.now(), doneAt: null, doneDay: null, ...extra,
     };
     this.put(task);
@@ -194,6 +196,11 @@ export class Store {
   updateTask(id: string, patch: Partial<Omit<Task, 'id' | 'type'>>) {
     const task = this.task(id);
     if (!task) return;
+    // renamed with an "!": important now (an "!" taken away does not make it unimportant)
+    if (patch.text !== undefined) {
+      const read = readBang(patch.text);
+      patch = { ...patch, text: read.text, ...(read.important ? { important: true } : {}) };
+    }
     // in another project (or none) it is no next step any more, and in an area or under a task only if said so
     const moved = patch.projectId !== undefined && (patch.projectId ?? null) !== (task.projectId ?? null);
     // into a project without a category of its own, it takes the project's

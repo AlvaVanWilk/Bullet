@@ -11,6 +11,9 @@ Bedienung und Einrichtung: `README.md`.
 - Masterliste ist unstrukturiert, ohne Kästchen. Farbe der Kategorie als Schriftfarbe
   oder als Textmarker (Einstellung). Rotes, handgeschriebenes „!“ vor wichtigen Aufgaben
   (durchgestrichen verblasst es: erledigt ist nichts mehr wichtig).
+- Ein „!“ beim Schreiben einer Aufgabe (vorne, hinten oder für sich stehend; nicht mitten im Wort) macht
+  sie wichtig und verschwindet aus dem Text (`src/lib/bang.ts`, beim Anlegen und Umbenennen, überall;
+  ebenso über Siri). Ein später weggelassenes „!“ nimmt „wichtig“ nicht zurück.
 - Ein kleiner schwarzer Punkt vor einer Aufgabe der Masterliste heißt: Sie steht heute
   offen im Tag. Der Punkt verschwindet, wenn der Tag vorbei ist und sie nicht erledigt wurde.
 - Ziehen schreibt immer nur hinüber. Das Original bleibt, auch im alten Tag. In die aktuelle

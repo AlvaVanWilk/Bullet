@@ -269,6 +269,10 @@ test('the letterbox takes tasks with the right key only (Siri shortcut)', async 
   assert.ok(steuer && steuer.type === 'task' && steuer.important === true && steuer.doneAt === null);
   assert.match(steuer.id, /^[0-9a-v]{16}$/);
   assert.ok(all.find((r) => r.text === 'Brot' && r.important === false) && all.find((r) => r.text === 'Käse'));
+  // an "!" at the end means important too
+  await post({ schluessel: key, text: 'Zahnarzt anrufen !' });
+  const zahn = (await ipad.call({ action: 'sync', since: 0, changes: [] })).body.changes.find((r) => r.text === 'Zahnarzt anrufen');
+  assert.ok(zahn && zahn.important === true);
 
   // a new key replaces the old one; switched off, the letterbox is closed
   const key2 = (await ipad.call({ action: 'inbox_new' })).body.key;

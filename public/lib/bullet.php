@@ -628,7 +628,7 @@ function nowMs(): int
 
 /**
  * The tasks in a text sent to the letterbox: one per line. "wichtig" or "!"
- * in front marks a task important; a full stop at the end (dictation adds
+ * in front (or an "!" at the end) marks a task important; a full stop at the end (dictation adds
  * one) is left off.
  */
 function inboxTasks(string $text, int $now): array
@@ -640,6 +640,11 @@ function inboxTasks(string $text, int $now): array
         if (preg_match('/^(?:!+|wichtig\b[:,.!]?)\s*(.*)$/iu', $line, $m)) {
             $important = true;
             $line = trim($m[1]);
+        }
+        // an "!" at the end (or standing on its own) means important too
+        if (preg_match('/(?:^|\s)!+(?=\s|$)|!+$/u', $line)) {
+            $important = true;
+            $line = trim((string) preg_replace('/\s{2,}/u', ' ', (string) preg_replace('/(?:(?<=\s)|^)!+(?=\s|$)|\s*!+$/u', '', $line)));
         }
         $line = (string) preg_replace('/(?<!\.)\.$/u', '', $line);
         // at most INBOX_MAX_TEXT characters (counted as letters, not bytes)
