@@ -371,6 +371,10 @@ export interface Exercise extends Base {
   unit?: 'kg' | 'stufe' | null;
   /** how it is set up (seat, back rest …) */
   note?: string | null;
+  /** the muscles it works (keys of MUSCLES in lib/training.ts): for the rest they need */
+  muscles?: string[];
+  /** its drawing (a key of MACHINES in ui/machineIcons.tsx) */
+  icon?: string | null;
   createdAt: number;
 }
 

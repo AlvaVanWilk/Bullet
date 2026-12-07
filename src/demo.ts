@@ -116,12 +116,19 @@ export function seedDemo(today: DayKey) {
   store.addEntry(kita.id, today);
   store.addEntry(CHORE_TASK_ID, today);
   // training: two machines with their way so far
-  const presse = store.addExercise('Beinpresse')!;
-  store.updateExercise(presse.id, { note: 'Sitz 5, Lehne 2' });
+  const presse = store.addExercise('Beinpresse', 'beinpresse')!;
+  store.updateExercise(presse.id, { note: 'Sitz 5, Lehne 2', muscles: ['beine', 'po'] });
   for (const [ago, w, r, st] of [[21, 60, 10, 3], [17, 60, 12, 3], [14, 65, 10, 3], [10, 65, 12, 3], [7, 70, 10, 3], [3, 70, 9, 3]] as const) {
     store.addLift(presse.id, w, r, st, addDays(today, -ago));
   }
-  const ruder = store.addExercise('Rudern sitzend')!;
+  const ruder = store.addExercise('Rudern sitzend', 'rudern')!;
+  store.updateExercise(ruder.id, { muscles: ['ruecken', 'arme'] });
+  const klimm = store.addExercise('Klimmzug mit Unterstützung', 'klimmzug')!;
+  store.updateExercise(klimm.id, { muscles: ['ruecken', 'arme'] });
+  for (const [ago, w, r] of [[12, -35, 6], [6, -30, 6], [1, -30, 8]] as const) store.addLift(klimm.id, w, r, 3, addDays(today, -ago));
+  const band = store.addExercise('Laufband', 'laufband')!;
+  store.updateExercise(band.id, { muscles: ['ausdauer'], unit: 'stufe' });
+  store.addLift(band.id, 6, 20, null, addDays(today, -1));
   for (const [ago, w, r] of [[17, 30, 12], [10, 32.5, 10], [3, 32.5, 12]] as const) store.addLift(ruder.id, w, r, null, addDays(today, -ago));
   // carried on day after day: its post-it asks about it
   const ordner = store.addTask('Ordner mit Versicherungen sortieren')!;

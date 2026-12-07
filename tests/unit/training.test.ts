@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { better, historyOf, liftsOf } from '../../src/lib/training';
+import { better, historyOf, liftsOf, num, parseNum, restOfExercise } from '../../src/lib/training';
 import { Store } from '../../src/store/store';
 import type { Lift } from '../../src/lib/model';
 
@@ -35,5 +35,32 @@ describe('training', () => {
     expect(better(lift(60, 10, 4), [lift(60, 10, 3)])).toMatchObject({ sets: true, any: true });
     // heavier than last time, not than ever: green, no star
     expect(better(lift(65, 10), [lift(70, 10), lift(60, 10)])).toMatchObject({ weight: true, best: false });
+  });
+  it('takes help below zero: less help is better', () => {
+    expect(better(lift(-25, 8), [lift(-30, 8)])).toMatchObject({ weight: true, best: true });
+    expect(better(lift(-30, 10), [lift(-30, 8)])).toMatchObject({ reps: true });
+    expect(parseNum('−22,5')).toBe(-22.5);
+    expect(num(-22.5)).toBe('−22,5');
+    const s = makeStore();
+    const e = s.addExercise('Klimmzug')!;
+    expect(s.addLift(e.id, -30, 6, 3, '2026-12-01')!.weight).toBe(-30);
+  });
+  it('lets the muscles rest: a machine of the same group rests too; due again some days after', () => {
+    const s = makeStore();
+    const presse = s.addExercise('Beinpresse')!;
+    s.updateExercise(presse.id, { muscles: ['beine'] });
+    const curl = s.addExercise('Beinbeuger')!;
+    s.updateExercise(curl.id, { muscles: ['beine'] });
+    const lat = s.addExercise('Latzug')!;
+    s.updateExercise(lat.id, { muscles: ['ruecken'] });
+    s.addLift(presse.id, 60, 10, 3, '2026-12-05');
+    s.addLift(lat.id, 30, 10, 3, '2026-11-25');
+    const snap = s.snapshot();
+    expect(restOfExercise(snap, s.exercise(presse.id)!, '2026-12-06')).toMatchObject({ state: 'rest', daysLeft: 2 });
+    expect(restOfExercise(snap, s.exercise(curl.id)!, '2026-12-06')).toMatchObject({ state: 'rest', daysLeft: 2 });
+    expect(restOfExercise(snap, s.exercise(presse.id)!, '2026-12-08')).toMatchObject({ state: 'free' });
+    expect(restOfExercise(snap, s.exercise(presse.id)!, '2026-12-10')).toMatchObject({ state: 'due' });
+    expect(restOfExercise(snap, s.exercise(curl.id)!, '2026-12-10')).toMatchObject({ state: 'new' });
+    expect(restOfExercise(snap, s.exercise(lat.id)!, '2026-12-06')).toMatchObject({ state: 'due' });
   });
 });

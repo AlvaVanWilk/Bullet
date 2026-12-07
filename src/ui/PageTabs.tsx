@@ -50,8 +50,8 @@ export function PageTabs() {
       </button>
       <button
         type="button"
-        class={`page-tab tab-training ${view === 'training' ? 'on' : ''}`}
-        aria-current={view === 'training' ? 'page' : undefined}
+        class={`page-tab tab-training ${(view === 'training' || view === 'exercise') ? 'on' : ''}`}
+        aria-current={(view === 'training' || view === 'exercise') ? 'page' : undefined}
         aria-label="Training: Geräte, Gewichte, Wiederholungen"
         title="Training"
         onClick={() => ui.set({ view: { kind: 'training' } })}

@@ -943,17 +943,17 @@ export class Store {
     return r?.type === 'exercise' && !r.deleted ? r : undefined;
   }
 
-  addExercise(name: string): Exercise | null {
+  addExercise(name: string, icon: string | null = null): Exercise | null {
     const clean = name.trim().slice(0, 120);
     if (!clean) return null;
-    const e: Exercise = { id: newId(), type: 'exercise', updatedAt: 0, name: clean, createdAt: this.now() };
+    const e: Exercise = { id: newId(), type: 'exercise', updatedAt: 0, name: clean, icon, createdAt: this.now() };
     this.put(e);
     this.markFresh(e.id);
     this.changed(true);
     return e;
   }
 
-  updateExercise(id: string, patch: Partial<Pick<Exercise, 'name' | 'unit' | 'note'>>) {
+  updateExercise(id: string, patch: Partial<Pick<Exercise, 'name' | 'unit' | 'note' | 'muscles' | 'icon'>>) {
     const e = this.exercise(id);
     if (!e) return;
     const next = { ...e, ...patch };
@@ -974,7 +974,8 @@ export class Store {
 
   /** A new time on a machine (never instead of an old one). */
   addLift(exerciseId: string, weight: number, reps: number, sets: number | null, day: DayKey): Lift | null {
-    if (!this.exercise(exerciseId) || !(weight >= 0) || !(reps > 0)) return null;
+    // a weight below zero is help (a machine that takes weight off, as for pull-ups)
+    if (!this.exercise(exerciseId) || !Number.isFinite(weight) || !(reps > 0)) return null;
     const l: Lift = {
       id: newId(), type: 'lift', updatedAt: 0, exerciseId, day,
       weight: Math.round(weight * 100) / 100, reps: Math.round(reps), sets: sets && sets > 0 ? Math.round(sets) : null, createdAt: this.now(),

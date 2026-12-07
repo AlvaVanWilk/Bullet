@@ -350,16 +350,24 @@ Bedienung und Einrichtung: `README.md`.
   Aufgabe), damit zwei Geräte sich nicht überschreiben; der Tagesplan (`choreday`) hält nur, was
   geplant ist. Wird nie von selbst in den Tag geschrieben (keine Deadline, kein Druck). Deko-
   Überraschungen auch aus dem Haushalt (`reachedOnChore`). Keine Räume, keine Familie (vorerst).
-- Training (`exercise`, `lift`, `src/lib/training.ts`, `src/ui/Training.tsx`): eigene Lasche mit gezeichneter
-  Hantel (über dem Archiv). Oben „+ Gerät oder Übung …“; pro Gerät eine Fineliner-Box (Name in
-  Kapitälchen; antippen → Zettel: Name, Einstellung wie „Sitz 5“, Einheit kg oder Stufe, löschen mit allen
-  Einträgen). In der Box eine Zeile „__ kg × __ Wdh × __ Sätze“ (Sätze freiwillig; leer = wie zuletzt,
-  die letzten Werte stehen blass darin; „= wie zuletzt“ trägt sie unverändert ein), darunter ein kleiner
-  von Hand gezogener Verlauf des Gewichts und alle Einträge, neueste zuerst (6, dann „alle n“). Jeder
-  Eintrag ist ein eigener Datensatz, nichts wird überschrieben. Besser als beim Mal davor → diese Zahl
-  grün und fett (Gewicht höher; Wdh mehr bei nicht weniger Gewicht; Sätze mehr bei nicht weniger von
-  beidem); schwerer als je zuvor → kleiner goldener Stern. Schlechteres wird nie markiert. Eintrag
-  antippen → Zettel zum Berichtigen (Zahlen, Tag) oder Löschen.
+- Training (`exercise`, `lift`, `src/lib/training.ts`, `src/ui/Training.tsx`, Bilder `src/ui/machineIcons.tsx`):
+  eigene Lasche mit gezeichneter Hantel (über dem Archiv). Die Seite ist eine Journal-Doppelseite wie der
+  Haushalt: Box „Geräte“ als Tabelle (Bild, Gerät, zuletzt, wann, „+“; darunter „+ Gerät oder Übung …“,
+  das Bild wird aus dem Namen geraten) und Box „Heute“ (heute Eingetragenes; „ruht noch: Beine (2 Tage)“).
+  Zustand (`restOfExercise`, Muskelgruppen `MUSCLES` mit Ruhetagen 1–3, Gruppen teilen sich die Ruhe,
+  Ganzkörper teilt mit allen außer Ausdauer): ruht → Zeile blass, roter Punkt, „ruht noch n Tage“;
+  wieder dran (ausgeruht und 2 Tage mehr vergangen) → grüner Marker unter dem Namen; sonst frei.
+  Jedes Gerät hat eine eigene Seite (nur von hier, `view.kind 'exercise'`; „‹ Training“ zurück): großes
+  Bild schräg auf einem Klecks (lila, ruhend rosé, dran grün), Name in Kapitälchen, Einstellung,
+  Muskeln, Zustand; „＋ heute machen“ (das „+“ der Tabelle öffnet die Seite gleich so) öffnet die Zeile
+  „± __ kg × __ Wdh × __ Sätze“ (leer = wie zuletzt, blass vorbelegt; ± für Gegengewicht unter null:
+  weniger Unterstützung = besser), darunter der Verlauf des Gewichts als von Hand gezogene Kurve (grüne
+  Punkte, wo es stieg) und alle Einträge als Tabelle. Jeder Eintrag ist ein eigener Datensatz, nichts
+  wird überschrieben. Besser als beim Mal davor → diese Zahl grün und fett (Gewicht höher; Wdh mehr bei
+  nicht weniger Gewicht; Sätze mehr bei nicht weniger von beidem); schwerer als je zuvor → gezeichneter
+  Stern (Kritzel-Stern, golden). Schlechteres wird nie markiert. Bild/Name antippen → Zettel: Name,
+  Einstellung, Muskeln, kg oder Stufe, Bild (21 gezeichnete Geräte), löschen. Eintrag antippen →
+  berichtigen oder löschen.
 - Vorplanen künftiger Tage ist (vorerst) nicht vorgesehen. Vorausblättern in kommende
   Wochen geht, aber dort steht nur der Kopf (Wochenübersicht mit Terminen, Deadlines,
   Besonderem), keine Tage – Tage gibt es immer nur bis heute.
