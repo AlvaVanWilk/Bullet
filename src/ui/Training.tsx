@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import rough from 'roughjs';
 import { addDays, dayNumber, parseDay, shortWeekday, type DayKey } from '../lib/dates';
 import type { Exercise, Lift } from '../lib/model';
-import { exercisesOf, historyOf, liftsOf, MUSCLES, num, parseNum, restOfExercise, type Better, type Rest } from '../lib/training';
+import { exercisesOf, historyOf, levelOf, liftsOf, MUSCLES, num, parseNum, restOfExercise, suggest, weightFor, DEFAULT_BODY_WEIGHT, type Better, type Rest } from '../lib/training';
 import { store } from '../store/store';
 import { DoodleMark } from './Ideas';
 import { HandBox, seedOf } from './ink';
@@ -69,15 +69,9 @@ export function TrainingView() {
   const snap = useStore();
   const today = useToday();
   const list = exercisesOf(snap);
-  const open = (id: string, entry = false) => ui.set({ view: { kind: 'exercise', id, entry } });
-  const todays = list.flatMap((e) => historyOf(snap, e.id).filter((h) => h.lift.day === today).map((h) => ({ e, ...h })));
-  // the muscle groups that rest, and for how long still
-  const resting = new Map<string, number>();
-  for (const e of list) {
-    const r = restOfExercise(snap, e, today);
-    if (r.state !== 'rest') continue;
-    for (const m of e.muscles ?? []) resting.set(m, Math.max(resting.get(m) ?? 0, r.daysLeft));
-  }
+  const open = (id: string) => ui.set({ view: { kind: 'exercise', id } });
+  const write = (id: string, el: EventTarget | null) => ui.set({ postIt: { kind: 'sets', id, rect: rectOf(el) } });
+  const bw = snap.settings.bodyWeight ?? null;
   return (
     <div class="catview training">
       <header class="cat-head">
@@ -86,7 +80,7 @@ export function TrainingView() {
         <button type="button" class="ghost-btn close-x" aria-label="Zur Woche" onClick={() => ui.set({ view: { kind: 'week' } })}>✕</button>
       </header>
       <div class="cat-page paper tr-page" data-paper={snap.settings.paperMain} data-scroll>
-        <div class="tr-spread">
+        <div class="tr-spread single">
           <HandBox seed="training-geraete" class="hh-box tr-machines" title="Geräte">
             {list.length > 0 && (
               <table class="tr-table">
@@ -97,6 +91,7 @@ export function TrainingView() {
                   {list.map((e) => {
                     const h = historyOf(snap, e.id)[0];
                     const r = restOfExercise(snap, e, today);
+                    const lv = levelOf(e, liftsOf(snap, e.id), bw);
                     return (
                       <tr key={e.id} class={`st-${r.state}`}>
                         <td class="tr-icon-col">
@@ -107,7 +102,12 @@ export function TrainingView() {
                         <td>
                           <button type="button" class="tr-cell tr-name" onClick={() => open(e.id)}>
                             <span class={`tr-name-text ${store.isFresh(e.id) ? 'ink-in' : ''}`}>{e.name}</span>
-                            {restLabel(r) && <small class="tr-rest">{restLabel(r)}</small>}
+                            {(restLabel(r) || lv) && (
+                              <small class="tr-sub-line">
+                                {lv && <span class={`tr-level l${lv.level}`}>{lv.label}</span>}
+                                {restLabel(r) && <span class="tr-rest">{restLabel(r)}</span>}
+                              </small>
+                            )}
                           </button>
                         </td>
                         <td>
@@ -117,7 +117,7 @@ export function TrainingView() {
                         </td>
                         <td><button type="button" class="tr-cell tr-when" onClick={() => open(e.id)}>{h ? dayLabel(h.lift.day, today) : ''}</button></td>
                         <td class="tr-go-col">
-                          <button type="button" class="tr-go" onClick={() => open(e.id, true)} title="heute machen: eintragen" aria-label={`${e.name}: heute eintragen`}>+</button>
+                          <button type="button" class="tr-go" onClick={(ev) => write(e.id, ev.currentTarget)} title="jetzt eintragen, Satz für Satz" aria-label={`${e.name}: jetzt eintragen`}>+</button>
                         </td>
                       </tr>
                     );
@@ -129,30 +129,9 @@ export function TrainingView() {
               <p class="hh-hint">Schreib ein Gerät hin, zum Beispiel „Beinpresse“. Antippen öffnet seine Seite: dort trägst du ein und siehst den Verlauf. Was besser ist als beim letzten Mal, wird grün.</p>
             )}
             <NewLine placeholder="Gerät oder Übung …" onEnter={(text) => store.addExercise(text, guessIcon(text))} />
+            {list.length > 0 && <BodyWeight />}
           </HandBox>
-          <HandBox seed="training-heute" class="hh-box tr-today" title="Heute">
-            {todays.length ? (
-              <ul class="tr-today-list">
-                {todays.map(({ e, lift, better }) => (
-                  <li key={lift.id}>
-                    <button type="button" class="tr-cell" onClick={() => open(e.id)}>
-                      <MachineIcon icon={e.icon} size={22} seed={e.id} />
-                      <span class="tr-today-name">{e.name}</span>
-                      <Numbers lift={lift} better={better} unit={unitOf(e)} seed={lift.id} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p class="hh-hint">Noch nichts eingetragen. Mit „+“ in der Tabelle geht’s los.</p>}
-            {resting.size > 0 && (
-              <p class="tr-resting">
-                ruht noch:{' '}
-                {[...resting].map(([m, d], i) => (
-                  <span key={m}>{i > 0 && ', '}{MUSCLES.find((x) => x.key === m)?.label} ({d === 1 ? '1 Tag' : `${d} Tage`})</span>
-                ))}
-              </p>
-            )}
-          </HandBox>
+
         </div>
       </div>
     </div>
@@ -165,7 +144,10 @@ export function ExercisePage(props: { id: string; entry: boolean }) {
   const snap = useStore();
   const today = useToday();
   const e = store.exercise(props.id);
-  const [writing, setWriting] = useState(props.entry);
+  const doRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (props.entry && doRef.current) ui.set({ postIt: { kind: 'sets', id: props.id, rect: rectOf(doRef.current) } });
+  }, []);
   if (!e) {
     return (
       <div class="catview training">
@@ -176,8 +158,8 @@ export function ExercisePage(props: { id: string; entry: boolean }) {
     );
   }
   const history = historyOf(snap, e.id);
-  const last = history[0]?.lift;
   const r = restOfExercise(snap, e, today);
+  const lv = levelOf(e, liftsOf(snap, e.id), snap.settings.bodyWeight ?? null);
   const muscles = (e.muscles ?? []).map((m) => MUSCLES.find((x) => x.key === m)?.label).filter(Boolean);
   const edit = (ev: Event) => ui.set({ postIt: { kind: 'exercise', id: e.id, rect: rectOf(ev.currentTarget) } });
   return (
@@ -198,10 +180,14 @@ export function ExercisePage(props: { id: string; entry: boolean }) {
         <button type="button" class="ghost-btn tr-back" onClick={() => ui.set({ view: { kind: 'training' } })} aria-label="Zurück zum Training">‹ Training</button>
       </header>
       <div class="cat-page paper tr-page" data-paper={snap.settings.paperMain} data-scroll>
-        {writing ? (
-          <LiftLine exercise={e} last={last} today={today} onDone={() => setWriting(false)} />
-        ) : (
-          <button type="button" class="note-btn save tr-do" onClick={() => setWriting(true)}>＋ heute machen</button>
+        <button type="button" class="note-btn save tr-do" ref={doRef} onClick={(ev) => ui.set({ postIt: { kind: 'sets', id: e.id, rect: rectOf(ev.currentTarget) } })}>＋ jetzt eintragen</button>
+        {lv && (
+          <p class="tr-level-line">
+            <span class={`tr-level l${lv.level}`}>{lv.label}</span>
+            {lv.toNext != null && lv.toNext > 0 && (
+              <span> · bis {lv.level === 0 ? 'Fortgeschrittene' : 'Profi'} noch etwa {num(Math.max(2.5, Math.round(weightFor(lv.toNext, 10) / 2.5) * 2.5))} {unitOf(e)} mehr (bei 10 Wiederholungen)</span>
+            )}
+          </p>
         )}
         {history.length >= 2 && <WeightLine lifts={liftsOf(snap, e.id).slice(-30)} seed={e.id} unit={unitOf(e)} />}
         {history.length > 0 ? (
@@ -212,7 +198,10 @@ export function ExercisePage(props: { id: string; entry: boolean }) {
                 <tr key={l.id} class={`${b.any ? 'better' : ''} ${store.isFresh(l.id) ? 'ink-in' : ''}`} onClick={(ev) => ui.set({ postIt: { kind: 'lift', id: l.id, rect: rectOf(ev.currentTarget) } })}>
                   <td class="tr-day">{dayLabel(l.day, today)}</td>
                   <td><span class={`tr-val ${b.weight ? 'up' : ''}`}>{num(l.weight)}</span></td>
-                  <td><span class={`tr-val ${b.reps ? 'up' : ''}`}>{l.reps}</span></td>
+                  <td>
+                    <span class={`tr-val ${b.reps ? 'up' : ''}`}>{l.reps}</span>
+                    {l.rows && l.rows.length > 1 && <small class="tr-rows">({l.rows.map((x) => (x.w === l.weight ? x.r : `${num(x.w)}×${x.r}`)).join(' · ')})</small>}
+                  </td>
                   <td><span class={`tr-val ${b.sets ? 'up' : ''}`}>{l.sets ?? ''}</span></td>
                   <td>{b.best && <span class="tr-star" title="so schwer wie noch nie"><DoodleMark doodle="star" seed={`best-${l.id}`} size={18} /></span>}</td>
                 </tr>
@@ -248,60 +237,135 @@ function blot(id: string): string {
   return `${d} Z`;
 }
 
-/** The line to write today's time on: weight (± for help, below zero) × repetitions × sets; empty = as last time. */
-function LiftLine(props: { exercise: Exercise; last?: Lift; today: DayKey; onDone: () => void }) {
-  const { last } = props;
-  const [weight, setWeight] = useState('');
-  const [reps, setReps] = useState('');
-  const [sets, setSets] = useState('');
-  const first = useRef<HTMLInputElement>(null);
-  useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
-  const unit = unitOf(props.exercise);
-  const w = weight.trim() && weight.trim() !== '−' && weight.trim() !== '-' ? parseNum(weight) : last?.weight ?? NaN;
-  const r = reps.trim() ? parseNum(reps) : last?.reps ?? NaN;
-  const s = sets.trim() ? parseNum(sets) : last?.sets ?? null;
-  const ok = Number.isFinite(w) && Number.isFinite(r) && r > 0;
+/** How heavy one is (for the levels): a quiet line under the table; tapped, it can be written. */
+function BodyWeight() {
+  const snap = useStore();
+  const bw = snap.settings.bodyWeight ?? null;
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState(bw ? num(bw) : '');
   const save = () => {
+    const n = parseNum(v);
+    store.updateSettings({ bodyWeight: Number.isFinite(n) && n > 30 && n < 250 ? Math.round(n * 10) / 10 : null });
+    setEditing(false);
+  };
+  return (
+    <p class="tr-bw">
+      Level gerechnet für eine Frau, 42, mit{' '}
+      {editing ? (
+        <input
+          class="tr-num small"
+          value={v}
+          inputMode="decimal"
+          autoFocus
+          placeholder={String(DEFAULT_BODY_WEIGHT)}
+          onInput={(ev) => setV((ev.target as HTMLInputElement).value)}
+          onBlur={save}
+          onKeyDown={(ev) => { if (ev.key === 'Enter') save(); if (ev.key === 'Escape') setEditing(false); }}
+          aria-label="Körpergewicht in kg"
+        />
+      ) : (
+        <button type="button" class="tr-bw-btn" onClick={() => setEditing(true)}>{bw ? num(bw) : `etwa ${DEFAULT_BODY_WEIGHT}`}</button>
+      )}{' '}kg Körpergewicht
+    </p>
+  );
+}
+
+/**
+ * Writing what was just done on a machine, set by set: each line greyed in with what
+ * would be good to manage this time (the first set) or as the set before (the next ones);
+ * an empty field takes the grey. "Satz speichern" keeps it (the time is there already),
+ * then the next line comes; "abschließen" ends it.
+ */
+export function SetsNote(props: { id: string; close: () => void }) {
+  const snap = useStore();
+  const today = useToday();
+  const e = store.exercise(props.id);
+  const [aim] = useState(() => (e ? suggest(store.snapshot(), e) : null));
+  const [liftId, setLiftId] = useState<string | null>(null);
+  const [w, setW] = useState('');
+  const [r, setR] = useState('');
+  const first = useRef<HTMLInputElement>(null);
+  if (!e || !aim) return null;
+  const rec = liftId ? snap.lifts.find((l) => l.id === liftId && !l.deleted) : undefined;
+  const rows = rec?.rows ?? [];
+  const prev = rows[rows.length - 1];
+  const greyW = prev ? prev.w : aim.weight;
+  const greyR = aim.reps;
+  const unit = unitOf(e);
+  const isSign = (v: string) => v.trim() === '' || v.trim() === '−' || v.trim() === '-';
+  const wv = isSign(w) ? greyW : parseNum(w);
+  const rv = r.trim() ? parseNum(r) : greyR;
+  const ok = wv != null && Number.isFinite(wv) && Number.isFinite(rv) && rv > 0;
+  const enough = rows.length >= aim.sets;
+  const rest = restOfExercise(snap, e, today);
+  const saveSet = () => {
     if (!ok) return;
-    store.addLift(props.exercise.id, w, r, s != null && Number.isFinite(s) ? s : null, props.today);
-    props.onDone();
+    const l = store.addSet(liftId, e.id, today, wv!, rv);
+    if (l) setLiftId(l.id);
+    setW('');
+    setR('');
+    first.current?.focus({ preventScroll: true });
   };
-  const key = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') { e.preventDefault(); save(); }
-    if (e.key === 'Escape') props.onDone();
-  };
-  // help (below zero): the sign turned, on whatever is written or was last time
   const flip = () => {
-    const base = weight.trim() ? weight.trim() : last ? num(last.weight) : '';
-    setWeight(base.startsWith('−') || base.startsWith('-') ? base.slice(1) : `−${base}`);
+    const base = w.trim() ? w.trim() : greyW != null ? num(greyW) : '';
+    setW(base.startsWith('−') || base.startsWith('-') ? base.slice(1) : `−${base}`);
     first.current?.focus();
   };
-  const field = (value: string, set: (v: string) => void, placeholder: string, label: string, ref?: typeof first, signed = false) => (
-    <input
-      ref={ref}
-      class="tr-num"
-      value={value}
-      inputMode="decimal"
-      enterKeyHint="done"
-      placeholder={placeholder}
-      aria-label={label}
-      onInput={(ev) => set((ev.target as HTMLInputElement).value.replace(signed ? /[^\d.,\-−]/g : /[^\d.,]/g, ''))}
-      onKeyDown={key}
-    />
-  );
+  const key = (ev: KeyboardEvent) => { if (ev.key === 'Enter') { ev.preventDefault(); saveSet(); } };
   return (
-    <div class="tr-line tr-entry">
-      <button type="button" class="chip tr-sign" onClick={flip} title="Gegengewicht (Unterstützung): unter null" aria-label="Vorzeichen umdrehen">±</button>
-      {field(weight, setWeight, last ? num(last.weight) : '0', `Gewicht in ${unit}`, first, true)}
-      <span class="tr-unit">{unit} ×</span>
-      {field(reps, setReps, last ? String(last.reps) : 'Wdh', 'Wiederholungen')}
-      <span class="tr-unit">Wdh ×</span>
-      {field(sets, setSets, last?.sets ? String(last.sets) : '–', 'Sätze')}
-      <span class="tr-unit">Sätze</span>
-      <button type="button" class="note-btn save tr-save" disabled={!ok} onClick={save}>
-        {last && !weight && !reps && !sets ? '= wie zuletzt' : 'eintragen'}
-      </button>
-      <button type="button" class="note-btn" onClick={props.onDone}>abbrechen</button>
+    <div class="note sets-note">
+      <div class="sets-head">
+        <MachineIcon icon={e.icon} size={34} seed={e.id} />
+        <span class="note-title">{e.name}</span>
+      </div>
+      <p class="sets-aim">
+        {aim.weight != null ? <>Heute gut: {aim.sets} × {aim.reps} bei {num(aim.weight)} {unit}. </> : null}
+        <span class="sets-why">{aim.why}</span>
+        {rest.state === 'rest' && <span class="sets-rest"> Die Muskeln ruhen eigentlich noch – lieber leicht.</span>}
+      </p>
+      {rows.length > 0 && (
+        <ol class="sets-done">
+          {rows.map((x, i) => (
+            <li key={i}>
+              <span class="sets-n">Satz {i + 1}</span>
+              <span class="tr-val">{num(x.w)}</span><span class="tr-unit">{unit} ×</span><span class="tr-val">{x.r}</span>
+              <button type="button" class="note-clear" onClick={() => store.removeSet(rec!.id, i)} aria-label={`Satz ${i + 1} streichen`}>×</button>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div class={`sets-line ${enough ? 'extra' : ''}`}>
+        <span class="sets-n">Satz {rows.length + 1}</span>
+        <button type="button" class="chip tr-sign" onClick={flip} title="Gegengewicht (Unterstützung): unter null" aria-label="Vorzeichen umdrehen">±</button>
+        <input
+          ref={first}
+          class="tr-num"
+          value={w}
+          inputMode="decimal"
+          enterKeyHint="next"
+          placeholder={greyW != null ? num(greyW) : unit}
+          aria-label={`Gewicht in ${unit}`}
+          onInput={(ev) => setW((ev.target as HTMLInputElement).value.replace(/[^\d.,\-−]/g, ''))}
+          onKeyDown={key}
+        />
+        <span class="tr-unit">{unit} ×</span>
+        <input
+          class="tr-num"
+          value={r}
+          inputMode="numeric"
+          enterKeyHint="done"
+          placeholder={String(greyR)}
+          aria-label="Wiederholungen"
+          onInput={(ev) => setR((ev.target as HTMLInputElement).value.replace(/[^\d]/g, ''))}
+          onKeyDown={key}
+        />
+        <span class="tr-unit">Wdh</span>
+      </div>
+      {enough && <p class="sets-enough">{aim.sets === 1 ? 'Der empfohlene Satz ist geschafft.' : `Die empfohlenen ${aim.sets} Sätze sind geschafft.`} Noch einer muss nicht sein.</p>}
+      <div class="note-actions">
+        <button type="button" class={`note-btn ${enough ? '' : 'save'}`} disabled={!ok} onClick={saveSet}>✓ Satz speichern</button>
+        <button type="button" class={`note-btn ${enough ? 'save' : ''}`} onClick={props.close}>{rows.length ? 'abschließen' : 'schließen'}</button>
+      </div>
     </div>
   );
 }

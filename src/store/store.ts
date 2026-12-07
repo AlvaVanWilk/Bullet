@@ -7,7 +7,7 @@ import { newId, stableId } from '../lib/ids';
 import { readBang } from '../lib/bang';
 import { nextFreeColor, PROJECT_COLORS, projectInk } from '../lib/colors';
 import { canBeSubtask, deadlineFor, isWaiting, wouldLoop, type Snapshot } from '../lib/logic';
-import { milestone, reachedOnChore, reachedOnDone, reachedOnNewDay, reachedOnProject, type Reached } from '../lib/milestones';
+import { milestone, reachedOnChore, reachedOnDone, reachedOnLift, reachedOnNewDay, reachedOnProject, type Reached } from '../lib/milestones';
 import {
   DEFAULT_SETTINGS, SETTINGS_ID,
   type AnyRecord, type Area, type Award, type Category, type Chore, type ChoreDay, type ChoreItem, type ChoreTick, type Deco, type Thought, type Thread, type Review, type Exercise, type Lift, type Entry, type Hide,
@@ -984,6 +984,38 @@ export class Store {
     this.markFresh(l.id);
     this.changed(true);
     return l;
+  }
+
+  /**
+   * One set more of today's time on a machine (the first one starts the time). The time
+   * sums its sets up: the heaviest weight, the most repetitions at it, how many sets.
+   */
+  addSet(liftId: string | null, exerciseId: string, day: DayKey, w: number, r: number): Lift | null {
+    if (!this.exercise(exerciseId) || !Number.isFinite(w) || !(r > 0)) return null;
+    const had = liftId ? this.records.get(liftId) : undefined;
+    const base = had?.type === 'lift' && !had.deleted ? had : null;
+    const rows = [...(base?.rows ?? []), { w: Math.round(w * 100) / 100, r: Math.round(r) }];
+    const top = Math.max(...rows.map((x) => x.w));
+    const lift: Lift = {
+      ...(base ?? { id: newId(), type: 'lift' as const, updatedAt: 0, exerciseId, day, createdAt: this.now() }),
+      weight: top, reps: Math.max(...rows.filter((x) => x.w === top).map((x) => x.r)), sets: rows.length, rows,
+    };
+    this.put(lift);
+    if (!base) this.markFresh(lift.id);
+    this.grant(reachedOnLift(this.snapshot(), lift, this.settings.bodyWeight ?? null));
+    this.changed(true);
+    return lift;
+  }
+
+  /** A set taken back from a time (the last one gone: the time is gone). */
+  removeSet(liftId: string, index: number) {
+    const r = this.records.get(liftId);
+    if (r?.type !== 'lift' || r.deleted || !r.rows) return;
+    const rows = r.rows.filter((_, i) => i !== index);
+    if (!rows.length) { this.deleteLift(liftId); return; }
+    const top = Math.max(...rows.map((x) => x.w));
+    this.put({ ...r, rows, weight: top, reps: Math.max(...rows.filter((x) => x.w === top).map((x) => x.r)), sets: rows.length });
+    this.changed(true);
   }
 
   /** A time put right (a typo): only that one changes. */

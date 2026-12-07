@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { better, historyOf, liftsOf, num, parseNum, restOfExercise } from '../../src/lib/training';
+import { better, historyOf, levelOf, liftsOf, num, parseNum, restOfExercise, suggest } from '../../src/lib/training';
+import { reachedOnLift } from '../../src/lib/milestones';
 import { Store } from '../../src/store/store';
 import type { Lift } from '../../src/lib/model';
 
@@ -62,5 +63,56 @@ describe('training', () => {
     expect(restOfExercise(snap, s.exercise(presse.id)!, '2026-12-10')).toMatchObject({ state: 'due' });
     expect(restOfExercise(snap, s.exercise(curl.id)!, '2026-12-10')).toMatchObject({ state: 'new' });
     expect(restOfExercise(snap, s.exercise(lat.id)!, '2026-12-06')).toMatchObject({ state: 'due' });
+  });
+  it('writes set by set: the time sums them up; a set taken back', () => {
+    const s = makeStore();
+    const e = s.addExercise('Beinpresse', 'beinpresse')!;
+    let l = s.addSet(null, e.id, '2026-12-07', 70, 10)!;
+    l = s.addSet(l.id, e.id, '2026-12-07', 75, 9)!;
+    l = s.addSet(l.id, e.id, '2026-12-07', 75, 10)!;
+    expect(l).toMatchObject({ weight: 75, reps: 10, sets: 3 });
+    expect(liftsOf(s.snapshot(), e.id)).toHaveLength(1);
+    s.removeSet(l.id, 2);
+    expect(s.records.get(l.id)).toMatchObject({ weight: 75, reps: 9, sets: 2 });
+  });
+  it('suggests by double progression: one repetition more, or more weight once all sets reach 12', () => {
+    const s = makeStore();
+    const e = s.addExercise('Latzug', 'latzug')!;
+    expect(suggest(s.snapshot(), s.exercise(e.id)!)).toMatchObject({ weight: null, reps: 10, sets: 2 });
+    let l = s.addSet(null, e.id, '2026-12-01', 30, 10)!;
+    l = s.addSet(l.id, e.id, '2026-12-01', 30, 9)!;
+    expect(suggest(s.snapshot(), s.exercise(e.id)!)).toMatchObject({ weight: 30, reps: 10, sets: 2 });
+    let m = s.addSet(null, e.id, '2026-12-04', 30, 12)!;
+    m = s.addSet(m.id, e.id, '2026-12-04', 30, 12)!;
+    expect(suggest(s.snapshot(), s.exercise(e.id)!)).toMatchObject({ weight: 32.5, reps: 8, sets: 2 });
+    // help below zero: less help, at most none
+    const k = s.addExercise('Klimmzug', 'klimmzug')!;
+    s.addSet(null, k.id, '2026-12-04', -2.5, 12);
+    expect(suggest(s.snapshot(), s.exercise(k.id)!)).toMatchObject({ weight: 0, reps: 8 });
+  });
+  it('places a machine on a level from the strength of one repetition and the body weight', () => {
+    const s = makeStore();
+    const e = s.addExercise('Beinpresse', 'beinpresse')!;
+    const ex = () => s.exercise(e.id)!;
+    expect(levelOf(ex(), [], 68)).toBeNull();
+    s.addSet(null, e.id, '2026-12-01', 60, 10);
+    expect(levelOf(ex(), liftsOf(s.snapshot(), e.id), 68)!.label).toBe('Anfängerin');
+    s.addSet(null, e.id, '2026-12-04', 75, 10);
+    expect(levelOf(ex(), liftsOf(s.snapshot(), e.id), 68)!.label).toBe('Fortgeschrittene');
+    expect(levelOf(ex(), liftsOf(s.snapshot(), e.id), 50)!.label).toBe('Fortgeschrittene');
+    s.addSet(null, e.id, '2026-12-08', 120, 10);
+    expect(levelOf(ex(), liftsOf(s.snapshot(), e.id), 68)).toMatchObject({ label: 'Profi', toNext: null });
+    const band = s.addExercise('Laufband', 'laufband')!;
+    s.addSet(null, band.id, '2026-12-01', 6, 20);
+    expect(levelOf(s.exercise(band.id)!, liftsOf(s.snapshot(), band.id), 68)).toBeNull();
+  });
+  it('gives a surprise for training: the first time, stronger, a record, without help', () => {
+    const s = makeStore();
+    const k = s.addExercise('Klimmzug', 'klimmzug')!;
+    const a = s.addSet(null, k.id, '2026-12-01', -20, 6)!;
+    expect(reachedOnLift(s.snapshot(), a, 68).map((r) => r.key)).toContain('training');
+    const b = s.addSet(null, k.id, '2026-12-04', 0, 3)!;
+    const keys = reachedOnLift(s.snapshot(), b, 68).map((r) => r.key);
+    expect(keys).toEqual(expect.arrayContaining(['staerker', 'rekord', 'ohnehilfe']));
   });
 });

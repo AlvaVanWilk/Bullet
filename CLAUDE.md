@@ -351,23 +351,43 @@ Bedienung und Einrichtung: `README.md`.
   geplant ist. Wird nie von selbst in den Tag geschrieben (keine Deadline, kein Druck). Deko-
   Überraschungen auch aus dem Haushalt (`reachedOnChore`). Keine Räume, keine Familie (vorerst).
 - Training (`exercise`, `lift`, `src/lib/training.ts`, `src/ui/Training.tsx`, Bilder `src/ui/machineIcons.tsx`):
-  eigene Lasche mit gezeichneter Hantel (über dem Archiv). Die Seite ist eine Journal-Doppelseite wie der
-  Haushalt: Box „Geräte“ als Tabelle (Bild, Gerät, zuletzt, wann, „+“; darunter „+ Gerät oder Übung …“,
-  das Bild wird aus dem Namen geraten) und Box „Heute“ (heute Eingetragenes; „ruht noch: Beine (2 Tage)“).
+  eigene Lasche mit gezeichneter Hantel (über dem Archiv). Die Seite: eine Fineliner-Box „Geräte“ als
+  Tabelle (Bild, Gerät mit Level und Zustand darunter, zuletzt, wann, „+“), darunter „+ Gerät oder Übung …“
+  (das Bild wird aus dem Namen geraten) und leise „Level gerechnet für eine Frau, 42, mit etwa 68 kg
+  Körpergewicht“ (antippen → eigenes Gewicht, `settings.bodyWeight`). Keine weitere Box.
+  „+“ öffnet ein Post-it zum Eintragen, Satz für Satz (`SetsNote`, `store.addSet`): oben die Empfehlung
+  für heute („Heute gut: 3 × 10 bei 70 kg“ und warum); jede Zeile „Satz n: ± __ kg × __ Wdh“ ist grau
+  vorbelegt (Satz 1 mit der Empfehlung, weitere mit dem Gewicht des Satzes davor und den empfohlenen
+  Wdh); ein leeres Feld nimmt das Graue. „✓ Satz speichern“ legt ihn gleich ab (der Eintrag steht
+  sofort in der Tabelle), dann kommt die nächste Zeile; sind die empfohlenen Sätze geschafft, steht
+  grün „… geschafft. Noch einer muss nicht sein.“ und „abschließen“ ist der Hauptknopf. Gespeicherte
+  Sätze lassen sich mit × streichen. Ein Eintrag (`lift`) hält die Sätze (`rows`) und fasst sie
+  zusammen (schwerstes Gewicht, die meisten Wdh daran, Zahl der Sätze).
+  Empfehlung (`suggest`, doppelte Progression nach ACSM, 8–12 Wdh): Haben alle Sätze am schwersten
+  Gewicht 12 geschafft → etwa 5 % mehr (Stufen 2,5 kg, Beine 5 kg; Gegengewicht: weniger Hilfe, höchstens
+  bis 0) und wieder 8 Wdh; sonst gleiches Gewicht, eine Wdh mehr (mindestens 8). Sätze wie beim letzten
+  Mal (1–3), kein Satz mehr als Ziel. Ausdauer/Stufen: wie zuletzt. Ruht der Muskel noch: Hinweis.
+  Level (`levelOf`): 1-Wdh-Kraft (Epley) als Anteil des Körpergewichts gegen übliche Kraftstandards für
+  Frauen (Anfängerin / Fortgeschrittene / Profi), für 42 Jahre um 7 % gesenkt; je Gerät (`STANDARDS`, nach
+  Bild), Klimmzug als Anteil des gehobenen Körpers; keine Level für Ausdauer, Stufen, Matte. Auf der
+  Geräteseite: „Fortgeschrittene · bis Profi noch etwa 30 kg mehr (bei 10 Wiederholungen)“.
   Zustand (`restOfExercise`, Muskelgruppen `MUSCLES` mit Ruhetagen 1–3, Gruppen teilen sich die Ruhe,
   Ganzkörper teilt mit allen außer Ausdauer): ruht → Zeile blass, roter Punkt, „ruht noch n Tage“;
   wieder dran (ausgeruht und 2 Tage mehr vergangen) → grüner Marker unter dem Namen; sonst frei.
   Jedes Gerät hat eine eigene Seite (nur von hier, `view.kind 'exercise'`; „‹ Training“ zurück): großes
   Bild schräg auf einem Klecks (lila, ruhend rosé, dran grün), Name in Kapitälchen, Einstellung,
-  Muskeln, Zustand; „＋ heute machen“ (das „+“ der Tabelle öffnet die Seite gleich so) öffnet die Zeile
-  „± __ kg × __ Wdh × __ Sätze“ (leer = wie zuletzt, blass vorbelegt; ± für Gegengewicht unter null:
-  weniger Unterstützung = besser), darunter der Verlauf des Gewichts als von Hand gezogene Kurve (grüne
-  Punkte, wo es stieg) und alle Einträge als Tabelle. Jeder Eintrag ist ein eigener Datensatz, nichts
-  wird überschrieben. Besser als beim Mal davor → diese Zahl grün und fett (Gewicht höher; Wdh mehr bei
-  nicht weniger Gewicht; Sätze mehr bei nicht weniger von beidem); schwerer als je zuvor → gezeichneter
-  Stern (Kritzel-Stern, golden). Schlechteres wird nie markiert. Bild/Name antippen → Zettel: Name,
-  Einstellung, Muskeln, kg oder Stufe, Bild (21 gezeichnete Geräte), löschen. Eintrag antippen →
-  berichtigen oder löschen.
+  Muskeln, Zustand; „＋ jetzt eintragen“ (dasselbe Post-it), Level-Zeile, Verlauf des Gewichts als von
+  Hand gezogene Kurve (grüne Punkte, wo es stieg) und alle Einträge als Tabelle (Wdh mit den Sätzen
+  klein dahinter). Jeder Eintrag ist ein eigener Datensatz, nichts wird überschrieben. Besser als beim
+  Mal davor → diese Zahl grün und fett (Gewicht höher; Wdh mehr bei nicht weniger Gewicht; Sätze mehr bei
+  nicht weniger von beidem); schwerer als je zuvor → gezeichneter Stern (Kritzel-Stern, golden).
+  Schlechteres wird nie markiert. Bild/Name antippen → Zettel: Name, Einstellung, Muskeln, kg oder Stufe,
+  Bild (21 gezeichnete Geräte), löschen. Eintrag antippen → berichtigen oder löschen.
+  Deko-Überraschungen (`reachedOnLift`): erstes Training, erstmals stärker, neue Bestmarke, Level
+  Fortgeschrittene bzw. Profi, erstmals ohne Unterstützung, drei Trainingstage in einer Woche, zehn
+  Trainingstage (Turnschuh, Hantel-Kritzel, Pokal, Medaille, Krone, Feder, Stempel „drangeblieben“,
+  Washi in Flieder).
+- Schriftgrößen neuer Teile richten sich nach der gewählten Handschrift (`var(--hand-size)`), nie feste px.
 - Vorplanen künftiger Tage ist (vorerst) nicht vorgesehen. Vorausblättern in kommende
   Wochen geht, aber dort steht nur der Kopf (Wochenübersicht mit Terminen, Deadlines,
   Besonderem), keine Tage – Tage gibt es immer nur bis heute.

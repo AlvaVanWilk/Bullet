@@ -108,3 +108,105 @@ export function restOfExercise(s: Snapshot, e: Exercise, today: DayKey): Rest {
   // rested, and some days more: now it is time again
   return { state: since >= need + 2 ? 'due' : 'free', daysLeft: 0, since };
 }
+
+// --- what to aim for this time: double progression -------------------------------------------
+//
+// The usual way to get stronger safely (ACSM, for adults and for women over 40 too): stay
+// in a range of 8–12 repetitions. As long as not every set reaches 12, keep the weight and
+// aim for one repetition more; once every set reaches 12, a little more weight (about 5 %,
+// in the steps machines have) and back to 8. The number of sets stays as it was (2–3 sets
+// are enough for most; adding sets is no aim in itself). Machines for endurance (levels,
+// minutes) just keep what was done last time.
+
+export const REP_LOW = 8;
+export const REP_HIGH = 12;
+const ENDURANCE = new Set(['laufband', 'fahrrad', 'crosstrainer', 'matte']);
+const LEGS = new Set(['beinpresse', 'kniebeuge', 'adduktor']);
+
+export interface Suggestion {
+  /** the weight to try (null: none yet, choose one) */
+  weight: number | null;
+  reps: number;
+  sets: number;
+  /** why, in a few words */
+  why: string;
+}
+
+/** How much more weight a step up is: about 5 %, in steps of 2.5 kg (legs 5 kg); 1 for levels. */
+export function stepOf(e: Exercise, weight: number): number {
+  if (e.unit === 'stufe') return 1;
+  const unit = LEGS.has(e.icon ?? '') ? 5 : 2.5;
+  return Math.max(unit, Math.round((Math.abs(weight) * 0.05) / unit) * unit);
+}
+
+export function suggest(s: Snapshot, e: Exercise): Suggestion {
+  const all = liftsOf(s, e.id);
+  const last = all[all.length - 1];
+  if (!last) return { weight: null, reps: 10, sets: 2, why: 'Erstes Mal: ein Gewicht wählen, mit dem 12 Wiederholungen gut gehen.' };
+  const rows = last.rows?.length ? last.rows : Array.from({ length: last.sets ?? 1 }, () => ({ w: last.weight, r: last.reps }));
+  const sets = Math.max(1, Math.min(3, rows.length));
+  if (e.unit === 'stufe' || ENDURANCE.has(e.icon ?? '') || (e.muscles ?? []).includes('ausdauer')) {
+    return { weight: last.weight, reps: last.reps, sets, why: 'Wie beim letzten Mal.' };
+  }
+  const top = last.weight;
+  const atTop = rows.filter((x) => x.w === top);
+  if (atTop.every((x) => x.r >= REP_HIGH)) {
+    // help below zero: a step up is a step less help, at most to none
+    const w = Math.round((top + stepOf(e, top)) * 100) / 100;
+    return { weight: top < 0 ? Math.min(0, w) : w, reps: REP_LOW, sets, why: `Alle Sätze mit ${REP_HIGH} geschafft: etwas mehr Gewicht, dafür wieder ${REP_LOW} Wiederholungen.` };
+  }
+  const least = Math.min(...atTop.map((x) => x.r));
+  const reps = Math.min(REP_HIGH, Math.max(REP_LOW, least + 1));
+  return { weight: top, reps, sets, why: least < REP_LOW ? `Gleiches Gewicht, auf ${REP_LOW} Wiederholungen kommen.` : 'Gleiches Gewicht, eine Wiederholung mehr.' };
+}
+
+// --- levels ----------------------------------------------------------------------------------
+//
+// Where a machine stands for a woman of 42: the strength of one repetition (estimated from
+// a set, Epley: weight × (1 + reps / 30)) as a share of body weight, against the usual
+// standards for women (novice / intermediate / advanced, as in common strength standards
+// tables), taken down a little for the age (about 7 % at 42). Rough on purpose: machines
+// differ from one gym to the next. No levels for endurance, levels of a machine, or mats.
+
+export const LEVELS = ['Anfängerin', 'Fortgeschrittene', 'Profi'] as const;
+const AGE = 0.93;
+/** share of body weight (1 repetition) from which one is intermediate, and advanced */
+const STANDARDS: Record<string, [number, number]> = {
+  beinpresse: [1.4, 2.2],
+  latzug: [0.55, 0.85],
+  rudern: [0.55, 0.85],
+  brustpresse: [0.5, 0.8],
+  butterfly: [0.35, 0.6],
+  beinstrecker: [0.7, 1.1],
+  beinbeuger: [0.5, 0.8],
+  schulterpresse: [0.4, 0.65],
+  kabelzug: [0.25, 0.45],
+  hantel: [0.13, 0.22],
+  bank: [0.55, 0.9],
+  kniebeuge: [0.9, 1.4],
+  kettlebell: [0.2, 0.35],
+  bauch: [0.35, 0.6],
+  adduktor: [0.6, 1.0],
+  // pull-ups: the share of the body lifted (with help below zero)
+  klimmzug: [0.8, 1.15],
+};
+/** about the average for a woman in Germany */
+export const DEFAULT_BODY_WEIGHT = 68;
+
+export const oneRep = (w: number, r: number) => w * (1 + Math.min(r, 15) / 30);
+
+export interface Level { level: number; label: string; /** the 1-repetition strength still to go to the next (kg), none at the top */ toNext: number | null }
+
+export function levelOf(e: Exercise, lifts: Lift[], bodyWeight: number | null | undefined): Level | null {
+  const std = STANDARDS[e.icon ?? ''];
+  if (!std || e.unit === 'stufe' || !lifts.length) return null;
+  const bw = bodyWeight && bodyWeight > 30 ? bodyWeight : DEFAULT_BODY_WEIGHT;
+  const pull = e.icon === 'klimmzug';
+  const best = Math.max(...lifts.flatMap((l) => (l.rows?.length ? l.rows : [{ w: l.weight, r: l.reps }]).map((x) => oneRep(pull ? bw + x.w : x.w, x.r))));
+  const marks = std.map((m) => m * AGE * bw);
+  const level = best >= marks[1] ? 2 : best >= marks[0] ? 1 : 0;
+  return { level, label: LEVELS[level], toNext: level < 2 ? Math.max(0, marks[level] - best) : null };
+}
+
+/** The weight at a number of repetitions that would reach a level (to say "noch … kg bei 10"). */
+export const weightFor = (strength: number, reps: number) => strength / (1 + reps / 30);

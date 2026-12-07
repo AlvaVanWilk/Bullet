@@ -5,7 +5,8 @@
 import { addDays, compareDays, weekdayIndex, type DayKey } from './dates';
 import { choreDayView, planDone } from './chores';
 import { dayItems, linkedTasks, type Snapshot } from './logic';
-import type { Task } from './model';
+import type { Lift, Task } from './model';
+import { better, levelOf, liftsOf } from './training';
 
 export interface Milestone {
   key: string;
@@ -35,6 +36,14 @@ export const MILESTONES: Milestone[] = [
   { key: 'haushalt', piece: 'seifenblasen', why: 'Alles geschafft, was der Haushalt sich für einen Tag vorgenommen hatte.', saying: 'Blitzblank.' },
   { key: 'haushaltwoche', piece: 'picobello', why: 'Eine ganze Woche lang jeden Tag den Haushalt geschafft.', saying: 'Da kann Besuch kommen.' },
   { key: 'liegengeblieben', piece: 'waescheleine', why: 'Etwas im Haushalt erledigt, das schon lange liegen geblieben war.', saying: 'Weg damit – und frische Luft.' },
+  { key: 'training', piece: 'turnschuh', why: 'Das erste Training eingetragen.', saying: 'Der Anfang ist gemacht – und der ist das Schwerste.' },
+  { key: 'staerker', piece: 'bizeps', why: 'Zum ersten Mal mehr geschafft als beim Mal davor.', saying: 'Stärker als letztes Mal.' },
+  { key: 'rekord', piece: 'pokal', why: 'An einem Gerät so schwer wie noch nie.', saying: 'Neue Bestmarke!' },
+  { key: 'aufstieg', piece: 'medaille', why: 'An einem Gerät Fortgeschrittene geworden.', saying: 'Aufgestiegen.' },
+  { key: 'profi', piece: 'krone', why: 'An einem Gerät auf Profi-Niveau.', saying: 'Krönchen richten.' },
+  { key: 'ohnehilfe', piece: 'feder', why: 'Zum ersten Mal ganz ohne Unterstützung.', saying: 'Leicht wie eine Feder – aus eigener Kraft.' },
+  { key: 'trainingswoche', piece: 'hantelstempel', why: 'In einer Woche an drei Tagen trainiert.', saying: 'Dranbleiben zahlt sich aus.' },
+  { key: 'zehntraining', piece: 'schweissband', why: 'An zehn Tagen trainiert.', saying: 'Zehnmal hingegangen. Das Hingehen ist die halbe Miete.' },
   { key: 'n50', piece: 'laeuft', why: '50 Aufgaben erledigt.', saying: 'Läuft bei dir.' },
   { key: 'n100', piece: 'farn', why: '100 Aufgaben erledigt.', saying: 'Es wächst und wächst.' },
   { key: 'n250', piece: 'washi-rosa', why: '250 Aufgaben erledigt.', saying: 'Ein Streifen Washi-Tape für dein Journal.' },
@@ -137,5 +146,34 @@ export function reachedOnChore(s: Snapshot, day: DayKey, urgencyBefore: number):
     if (Array.from({ length: 6 }, (_, i) => addDays(day, -1 - i)).every((d) => planDone(choreDayView(s, d)))) out.push('haushaltwoche');
   }
   if (urgencyBefore >= 2) out.push('liegengeblieben');
+  return out.map((key) => ({ key, day }));
+}
+
+/**
+ * A set written for a machine: the first training ever, the first time better than the
+ * time before, the heaviest yet, a level reached, the first time without help, three days
+ * of training in a week, ten days of training.
+ */
+export function reachedOnLift(s: Snapshot, lift: Lift, bodyWeight: number | null): Reached[] {
+  const out: string[] = [];
+  const day = lift.day;
+  const all = liftsOf(s, lift.exerciseId);
+  const before = all.filter((l) => l.id !== lift.id && (l.day < day || (l.day === day && l.createdAt < lift.createdAt)));
+  const days = new Set(s.lifts.filter((l) => !l.deleted).map((l) => l.day));
+  if (days.size === 1) out.push('training');
+  const b = better(lift, before);
+  if (b.any) out.push('staerker');
+  if (b.best) out.push('rekord');
+  const e = s.exercises.find((x) => x.id === lift.exerciseId);
+  if (e) {
+    const was = levelOf(e, before, bodyWeight)?.level ?? 0;
+    const now = levelOf(e, [...before, lift], bodyWeight)?.level ?? 0;
+    if (now >= 1 && was < 1) out.push('aufstieg');
+    if (now >= 2 && was < 2) out.push('profi');
+  }
+  if (lift.weight >= 0 && before.some((l) => l.weight < 0)) out.push('ohnehilfe');
+  const monday = addDays(day, -weekdayIndex(day));
+  if ([...days].filter((d) => compareDays(d, monday) >= 0 && compareDays(d, addDays(monday, 6)) <= 0).length >= 3) out.push('trainingswoche');
+  if (days.size >= 10) out.push('zehntraining');
   return out.map((key) => ({ key, day }));
 }

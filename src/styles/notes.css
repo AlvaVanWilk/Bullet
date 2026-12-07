@@ -912,13 +912,13 @@ body.picking [data-row] { cursor: pointer; }
   background: var(--postit, #f6e7a1);
   border-radius: 4px 4px 14px 4px;
   box-shadow: 0 6px 18px rgba(60, 45, 20, 0.28);
-  font-size: 17px;
+  font-size: calc(var(--hand-size, 21px) * 0.81);
   animation: pick-in 0.2s ease-out both;
 }
 @keyframes pick-in { from { opacity: 0; transform: translate(-50%, 12px) rotate(-0.4deg); } }
 .pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.pick-count { margin-right: 6px; font-size: 18px; }
-.pick-bar .chip { font-size: 16px; }
+.pick-count { margin-right: 6px; font-size: calc(var(--hand-size, 21px) * 0.86); }
+.pick-bar .chip { font-size: calc(var(--hand-size, 21px) * 0.76); }
 .pick-bar .chip:disabled { opacity: 0.4; }
 .pick-bar .chip.danger { color: var(--red); }
 .pick-bar .chip.sure { background: var(--red); color: var(--paper); }
@@ -934,9 +934,9 @@ body.picking [data-row] { cursor: pointer; }
   background: rgba(255, 255, 255, 0.35);
   border-radius: 4px 10px 10px 4px;
 }
-.carry-hint p { margin: 0 0 6px; font-size: 17px; line-height: 22px; color: var(--ink); }
+.carry-hint p { margin: 0 0 6px; font-size: calc(var(--hand-size, 21px) * 0.81); line-height: 1.3; color: var(--ink); }
 .carry-hint .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.carry-hint .chip { font-size: 15px; }
+.carry-hint .chip { font-size: calc(var(--hand-size, 21px) * 0.71); }
 .carry-hint .chip.sure { background: var(--red); color: var(--paper); }
 .carry-hint .chip.ghost { color: var(--ink-soft); }
 
@@ -952,8 +952,8 @@ body.picking [data-row] { cursor: pointer; }
   border-radius: 2px 2px 12px 2px;
   box-shadow: 0 4px 12px rgba(60, 45, 20, 0.22);
   transform: rotate(1.6deg);
-  font-size: 17px;
-  line-height: 22px;
+  font-size: calc(var(--hand-size, 21px) * 0.81);
+  line-height: 1.3;
   animation: today-postit-in 0.35s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.4s both;
 }
 .today-postit::before {
@@ -970,18 +970,18 @@ body.picking [data-row] { cursor: pointer; }
 }
 @keyframes today-postit-in { from { opacity: 0; transform: translateY(-8px) rotate(4deg); } }
 @media (prefers-reduced-motion: reduce) { .today-postit { animation: none; } }
-.today-postit-x { position: absolute; top: 2px; right: 4px; width: 28px; height: 28px; border: 0; background: none; color: var(--ink-soft); font-size: 20px; cursor: pointer; }
-.today-postit-head { font-variant-caps: small-caps; letter-spacing: 0.05em; color: var(--ink-soft); font-size: 16px; display: flex; align-items: center; gap: 4px; margin: 2px 0 2px; }
+.today-postit-x { position: absolute; top: 2px; right: 4px; width: 28px; height: 28px; border: 0; background: none; color: var(--ink-soft); font-size: calc(var(--hand-size, 21px) * 0.95); cursor: pointer; }
+.today-postit-head { font-variant-caps: small-caps; letter-spacing: 0.05em; color: var(--ink-soft); font-size: calc(var(--hand-size, 21px) * 0.76); display: flex; align-items: center; gap: 4px; margin: 2px 0 2px; }
 .today-postit-head .hourglass, .today-postit-head svg { width: 14px; height: 14px; }
 .today-postit ul { list-style: none; margin: 0 0 6px; padding: 0; }
 .today-postit li { margin: 2px 0 6px; }
 .today-postit-take { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .today-postit-take:active { transform: translateX(2px); }
-.tp-plus { flex: none; color: var(--ink-soft); font-size: 19px; }
-.tp-why { display: block; margin-left: 18px; font-size: 13px; line-height: 16px; color: var(--ink-soft); font-family: var(--clean, sans-serif); }
+.tp-plus { flex: none; color: var(--ink-soft); font-size: calc(var(--hand-size, 21px) * 0.9); }
+.tp-why { display: block; margin-left: 18px; font-size: calc(var(--hand-size, 21px) * 0.62); line-height: 1.25; color: var(--ink-soft); font-family: var(--clean, sans-serif); }
 .tp-chase .tp-why { margin-left: 0; }
 .tp-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.tp-acts .chip { font-size: 14px; padding: 0 8px; min-height: 26px; }
+.tp-acts .chip { font-size: calc(var(--hand-size, 21px) * 0.67); padding: 0 8px; min-height: 26px; }
 @media (max-width: 760px) {
   .today-postit { position: relative; top: 0; right: 0; width: auto; margin: 6px 4px 10px; transform: rotate(0.6deg); }
 }

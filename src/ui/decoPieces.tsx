@@ -32,7 +32,7 @@ const HAND = "'Patrick Hand', cursive";
 
 // --- stamps ----------------------------------------------------------------------------
 
-const INK_SEEDS: Record<string, number> = { poststempel: 4, gutgemacht: 9, farn: 15, feierabend: 21, vogel: 27 };
+const INK_SEEDS: Record<string, number> = { poststempel: 4, gutgemacht: 9, farn: 15, feierabend: 21, vogel: 27, hantelstempel: 33 };
 
 function Ink(props: { piece: string; color: string; children: ComponentChildren }) {
   return <g filter={`url(#deco-ink-${props.piece})`} fill="none" stroke={props.color}>{props.children}</g>;
@@ -539,6 +539,120 @@ function washi(color: string, pattern: 'dots' | 'stripes' | 'grid', seed: number
 
 // --- all of them -----------------------------------------------------------------------------
 
+
+// --- for the training --------------------------------------------------------------------------
+
+/** A round stamp: "drangeblieben", a dumbbell in the middle. */
+function dumbbellStamp({ uid }: { uid: string }) {
+  const c = '#5b4a7a';
+  return (
+    <Ink piece="hantelstempel" color={c}>
+      <circle cx={65} cy={65} r={56} stroke-width={3.2} />
+      <circle cx={65} cy={65} r={38} stroke-width={1.6} />
+      <ArcText id={`${uid}a`} d="M 21 65 A 44 44 0 0 1 109 65" text="DRANGEBLIEBEN" size={13} color={c} spacing={2} />
+      <ArcText id={`${uid}b`} d="M 14 65 A 51 51 0 0 0 116 65" text="✦ 3 × ✦" size={12} color={c} spacing={4} />
+      <path d="M 46 65 H 84" stroke-width={4} stroke-linecap="round" />
+      <path d="M 44 52 V 78 M 37 56 V 74 M 86 52 V 78 M 93 56 V 74" stroke-width={6} stroke-linecap="round" />
+    </Ink>
+  );
+}
+
+/** A trainer, side view: sole, laces, a stripe. */
+function sneaker() {
+  return (
+    <Cut>
+      <path d="M 18 92 C 18 72 24 58 34 50 L 52 46 C 60 58 74 62 92 66 C 118 70 136 78 138 92 Z" fill="#a9c1b4" stroke={LINE} stroke-width={2.4} />
+      <path d="M 14 92 H 142 C 142 102 136 106 128 106 H 24 C 16 106 14 100 14 92 Z" fill="#f4efe6" stroke={LINE} stroke-width={2.4} />
+      <path d="M 60 62 C 72 74 90 78 104 80" fill="none" stroke="#e08f7d" stroke-width={6} />
+      {[[54, 54], [62, 58], [70, 62], [78, 65]].map(([x, y]) => <path key={x} d={`M ${x - 4} ${y + 6} L ${x + 4} ${y - 4}`} stroke={LINE} stroke-width={2} />)}
+      <path d="M 34 50 C 36 44 42 42 52 46" fill="none" stroke={LINE} stroke-width={2.4} />
+      {[30, 50, 70, 90, 110, 128].map((x) => <path key={x} d={`M ${x} 99 h 8`} stroke="#b8ae9c" stroke-width={2} />)}
+    </Cut>
+  );
+}
+
+/** A cup to win: gold, two handles, a star on it. */
+function trophy() {
+  return (
+    <Cut>
+      <path d="M 44 20 H 106 V 44 C 106 70 92 84 75 84 C 58 84 44 70 44 44 Z" fill="#dcb75e" stroke={LINE} stroke-width={2.4} />
+      <path d="M 44 28 C 24 28 22 54 46 58 M 106 28 C 126 28 128 54 104 58" fill="none" stroke={LINE} stroke-width={2.6} />
+      <path d="M 70 84 V 104 H 80 V 84 Z" fill="#c9a24c" stroke={LINE} stroke-width={2.2} />
+      <path d="M 52 104 H 98 V 118 H 52 Z" fill="#8c6a4a" stroke={LINE} stroke-width={2.4} />
+      <path d="M 75 34 L 79 44 L 90 45 L 82 52 L 85 63 L 75 57 L 65 63 L 68 52 L 60 45 L 71 44 Z" fill="#f6e3a8" stroke={LINE} stroke-width={1.6} />
+      <path d="M 52 26 C 50 40 52 54 58 64" fill="none" stroke="#f3dc98" stroke-width={4} opacity={0.8} />
+    </Cut>
+  );
+}
+
+/** A medal on a ribbon. */
+function medal() {
+  return (
+    <Cut>
+      <path d="M 50 14 L 70 62 L 82 56 L 64 10 Z" fill="#7f9bb8" stroke={LINE} stroke-width={2.2} />
+      <path d="M 100 14 L 80 62 L 68 56 L 86 10 Z" fill="#c98a78" stroke={LINE} stroke-width={2.2} />
+      <circle cx={75} cy={92} r={32} fill="#cfae5c" stroke={LINE} stroke-width={2.4} />
+      <circle cx={75} cy={92} r={23} fill="none" stroke="#a98a40" stroke-width={2} />
+      <text x={75} y={103} text-anchor="middle" font-family={HAND} font-size={30} fill="#6e5a2a" stroke="none">2</text>
+    </Cut>
+  );
+}
+
+/** A crown, drawn with a pen. */
+function crown() {
+  return (
+    <Doodle piece="krone" make={() => [
+      gen.path('M 22 96 L 16 38 L 48 66 L 75 24 L 102 66 L 134 38 L 128 96 Z', roughOpts(5, { roughness: 0.9 })),
+      gen.line(22, 108, 128, 108, roughOpts(6)),
+      gen.line(22, 96, 22, 108, roughOpts(7)),
+      gen.line(128, 96, 128, 108, roughOpts(8)),
+      gen.circle(16, 34, 9, roughOpts(9)),
+      gen.circle(75, 20, 10, roughOpts(10)),
+      gen.circle(134, 34, 9, roughOpts(11)),
+      gen.circle(52, 86, 8, roughOpts(12)),
+      gen.circle(75, 84, 9, roughOpts(13)),
+      gen.circle(98, 86, 8, roughOpts(14)),
+    ]} />
+  );
+}
+
+/** A feather, light, with its fine lines. */
+function feather() {
+  return (
+    <Doodle piece="feder" make={() => {
+      const out: Drawable[] = [];
+      out.push(gen.path('M 30 140 C 50 100 70 60 104 14 C 120 40 112 80 84 106 C 70 118 54 124 44 124', roughOpts(21, { roughness: 0.8 })));
+      out.push(gen.path('M 104 14 C 82 30 56 56 40 100 C 38 110 40 118 44 124', roughOpts(22, { roughness: 0.8 })));
+      out.push(gen.curve([[30, 140], [52, 100], [74, 64], [100, 22]], roughOpts(23, { roughness: 0.5 })));
+      for (let i = 0; i < 8; i++) {
+        const t = 0.15 + i * 0.1;
+        const x = 30 + (100 - 30) * t;
+        const y = 140 - (140 - 22) * t;
+        out.push(gen.line(x, y, x + 16 - i, y + 4, roughOpts(30 + i, { strokeWidth: 1.1, roughness: 0.6 })));
+        out.push(gen.line(x, y, x - 8 + i * 0.4, y - 8, roughOpts(50 + i, { strokeWidth: 1.1, roughness: 0.6 })));
+      }
+      return out;
+    }} />
+  );
+}
+
+/** A dumbbell with a few sparks: stronger than last time. */
+function strongDoodle() {
+  return (
+    <Doodle piece="bizeps" make={() => [
+      gen.line(40, 70, 110, 70, roughOpts(61, { strokeWidth: 3 })),
+      gen.rectangle(26, 48, 14, 44, roughOpts(62)),
+      gen.rectangle(12, 56, 14, 28, roughOpts(63)),
+      gen.rectangle(110, 48, 14, 44, roughOpts(64)),
+      gen.rectangle(124, 56, 14, 28, roughOpts(65)),
+      gen.path('M 75 18 L 78 30 L 90 32 L 78 35 L 75 47 L 72 35 L 60 32 L 72 30 Z', roughOpts(66, { roughness: 0.5 })),
+      gen.path('M 118 18 L 120 25 L 127 26 L 120 28 L 118 35 L 116 28 L 109 26 L 116 25 Z', roughOpts(67, { roughness: 0.5 })),
+      gen.line(30, 110, 50, 104, roughOpts(68)),
+      gen.line(100, 104, 120, 110, roughOpts(69)),
+    ]} />
+  );
+}
+
 export const DECO_PIECES: DecoPiece[] = [
   { key: 'poststempel', kind: 'stempel', w: 250, h: 120, draw: postmark },
   { key: 'gutgemacht', kind: 'stempel', w: 130, h: 130, draw: wellDone },
@@ -562,6 +676,14 @@ export const DECO_PIECES: DecoPiece[] = [
   { key: 'washi-rosa', kind: 'washi', w: 250, h: 84, draw: washi('#c99690', 'dots', 7) },
   { key: 'washi-salbei', kind: 'washi', w: 250, h: 84, draw: washi('#9db193', 'stripes', 13) },
   { key: 'washi-senf', kind: 'washi', w: 250, h: 84, draw: washi('#d8bd7a', 'grid', 29) },
+  { key: 'hantelstempel', kind: 'stempel', w: 130, h: 130, draw: dumbbellStamp },
+  { key: 'turnschuh', kind: 'sticker', w: 156, h: 120, draw: sneaker },
+  { key: 'pokal', kind: 'sticker', w: 150, h: 130, draw: trophy },
+  { key: 'medaille', kind: 'sticker', w: 150, h: 130, draw: medal },
+  { key: 'krone', kind: 'kritzelei', w: 150, h: 120, draw: crown },
+  { key: 'feder', kind: 'kritzelei', w: 140, h: 150, draw: feather },
+  { key: 'bizeps', kind: 'kritzelei', w: 150, h: 120, draw: strongDoodle },
+  { key: 'schweissband', kind: 'washi', w: 250, h: 84, draw: washi('#b9a6c9', 'stripes', 41) },
 ];
 
 const BY_KEY = new Map(DECO_PIECES.map((p) => [p.key, p]));

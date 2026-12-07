@@ -218,6 +218,8 @@ export interface Settings extends Base {
   followUpsAdopted: boolean;
   /** Decoration: milestones give stamps, stickers and doodles to stick on the page. */
   deco: boolean;
+  /** Body weight for the levels of the training (none: about the average). */
+  bodyWeight?: number | null;
   /** Minutes for the household on each weekday, Monday first. */
   choreMinutes: number[];
 }
@@ -389,6 +391,8 @@ export interface Lift extends Base {
   weight: number;
   reps: number;
   sets?: number | null;
+  /** each set on its own (weight, repetitions), as written set by set; weight/reps/sets above sum them up */
+  rows?: { w: number; r: number }[];
   createdAt: number;
 }
 

@@ -30,6 +30,8 @@ export type PostItTarget =
   | { kind: 'thread'; id: string; rect: DOMRect }
   /** a machine of the training: name, setup, unit */
   | { kind: 'exercise'; id: string; rect: DOMRect }
+  /** writing today's sets on a machine, one after the other */
+  | { kind: 'sets'; id: string; rect: DOMRect }
   /** one time on a machine: put right or take away */
   | { kind: 'lift'; id: string; rect: DOMRect }
   /** a day, tapped on its name: share it */
