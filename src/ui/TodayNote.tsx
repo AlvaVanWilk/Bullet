@@ -17,7 +17,8 @@ export function TodayNote(props: { today: string }) {
   if (dev.todayNoteClosed === props.today) return null;
   // what the look back on last week chose to come first
   const focus = store.review(addDays(mondayOf(props.today), -7))?.focus ?? [];
-  const ideas = morningSuggestions(snap, props.today, 3, entriesByTask(snap.entries), focus);
+  // one task only, and once it is taken, no next one that day: one thing, not a list
+  const ideas = dev.todayIdeaTaken === props.today ? [] : morningSuggestions(snap, props.today, 1, entriesByTask(snap.entries), focus);
   const chase = waitingTooLong(snap, Math.max(now, Date.now())).slice(0, 3);
   const back = rested(snap, props.today, Math.max(now, Date.now()));
   if (!ideas.length && !chase.length && !back) return null;
@@ -31,7 +32,7 @@ export function TodayNote(props: { today: string }) {
           <ul>
             {ideas.map(({ task, why }) => (
               <li key={task.id}>
-                <button type="button" class="today-postit-take" onClick={() => store.addEntry(task.id, props.today)} title="in heute schreiben">
+                <button type="button" class="today-postit-take" onClick={() => { store.addEntry(task.id, props.today); device.set({ todayIdeaTaken: props.today }); }} title="in heute schreiben">
                   <span class="tp-plus" aria-hidden="true">+</span>
                   <span class="tp-text">{task.text}</span>
                 </button>

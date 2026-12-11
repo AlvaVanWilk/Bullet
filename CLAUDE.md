@@ -187,10 +187,11 @@ Bedienung und Einrichtung: `README.md`.
   `pending.nudgedAt`) trägt die Lasche einen kleinen roten Punkt und ruckt einmal, „seit …“ wird rot,
   und der Zettel „für heute“ fragt.
 - Zettel „für heute“ (`src/ui/TodayNote.tsx`, `morningSuggestions`): ein Post-it mit Klebestreifen auf
-  heute (Handy: unter dem Tagesnamen). „vielleicht heute?“: bis zu drei Aufgaben (Deadline in den
-  nächsten 4 Tagen, gestern liegen geblieben, nächster Schritt eines Projekts, wichtig, am längsten in
-  der Liste; nie was schon in heute steht, wartet oder abgegeben ist), mit kleinem Grund darunter;
-  antippen schreibt sie in heute. „nachhaken?“: was zu lange bei jemandem liegt – „heute nachhaken“
+  heute (Handy: unter dem Tagesnamen). „vielleicht heute?“: genau eine Aufgabe (die erste aus: Vorrang
+  der Woche, Deadline in den nächsten 4 Tagen, gestern liegen geblieben, nächster Schritt eines Projekts,
+  wichtig, am längsten in der Liste; nie was schon in heute steht, wartet, abgegeben ist oder im Strandkorb
+  liegt), mit kleinem Grund darunter; antippen schreibt sie in heute, danach kommt an dem Tag keine
+  weitere (`todayIdeaTaken`, auf dem Gerät). Mehr wäre demotivierend. „nachhaken?“: was zu lange bei jemandem liegt – „heute nachhaken“
   (in heute, fragt eine Woche nicht mehr), „noch warten“, „ist zurück“ (wartet nicht mehr). × legt den
   Zettel bis morgen weg (auf diesem Gerät). Nichts kommt von selbst in den Tag.
 - Teilen (im Post-it das Teilen-Zeichen rechts neben „löschen“, ohne Text; dasselbe Zeichen im Zettel

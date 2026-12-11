@@ -10,6 +10,8 @@ export interface DeviceState {
   strikeSeenAt: number;
   /** The day the note "für heute" on today was put away (it comes again the next day). */
   todayNoteClosed?: string | null;
+  /** The day the one suggestion of the note "für heute" was taken (no next one that day). */
+  todayIdeaTaken?: string | null;
 }
 
 const KEY = `${STORAGE_PREFIX}device`;
