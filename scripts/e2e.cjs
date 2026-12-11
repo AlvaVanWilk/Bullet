@@ -214,6 +214,11 @@ async function device(browser, name) {
     const noStepInList = await ipad.locator('.sheet.front .project-line', { hasText: 'Gartenhaus' }).count();
     await ipad.locator('.tab-projects').click();
     await ipad.waitForTimeout(600);
+    // (a tab tapped while the sheets still slide can go unnoticed: tap it again then)
+    if (!(await ipad.locator('.sheet.front .proj-row', { hasText: 'Gartenhaus' }).count())) {
+      await ipad.locator('.tab-projects').click();
+      await ipad.waitForTimeout(800);
+    }
     await ipad.locator('.sheet.front .proj-row .cat-name', { hasText: 'Gartenhaus' }).click();
     await ipad.waitForTimeout(400);
     await ipad.locator('.projview .row', { hasText: 'Holz bestellen' }).locator('.next-mark').click();
