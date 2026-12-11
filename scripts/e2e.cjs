@@ -207,12 +207,25 @@ async function device(browser, name) {
     await ipad.locator('.proj-add input').fill('Holz bestellen');
     await ipad.locator('.proj-add input').press('Enter');
     await ipad.waitForTimeout(300);
+    // without a next step the project has no line in the master list: set it (the arrow before the task)
     await ipad.locator('.projview .close-x').click();
     await ipad.locator('.tab-master').click();
+    await ipad.waitForTimeout(600);
+    const noStepInList = await ipad.locator('.sheet.front .project-line', { hasText: 'Gartenhaus' }).count();
+    await ipad.locator('.tab-projects').click();
+    await ipad.waitForTimeout(600);
+    await ipad.locator('.sheet.front .proj-row .cat-name', { hasText: 'Gartenhaus' }).click();
+    await ipad.waitForTimeout(400);
+    await ipad.locator('.projview .row', { hasText: 'Holz bestellen' }).locator('.next-mark').click();
+    await ipad.waitForTimeout(300);
+    await ipad.locator('.tab-master').click();
     await ipad.waitForTimeout(800);
-    await ipad.locator('.sheet.front .project-line', { hasText: 'Gartenhaus' }).click();
+    const withStep = await ipad.$$eval('.sheet.front .task-list > li.row', (els) => els.map((e) => (e.classList.contains('project-line') ? 'P:' : '') + (e.querySelector('.lead-icon') ? 'I:' : '') + e.querySelector('.tt-text').textContent));
+    // its icon opens the slip; from there into today (icon before the box)
+    await ipad.locator('.sheet.front .lead-icon').first().click();
     await ipad.waitForSelector('.postit.pslip.shown');
     await ipad.waitForTimeout(500);
+    const slipTitle = await ipad.locator('.postit.pslip.shown .pslip-title').textContent();
     const onCard = await ipad.$$eval('.pslip-row .tt-text', (els) => els.map((e) => e.textContent));
     const card = await ipad.locator('.pslip-row', { hasText: 'Holz bestellen' }).boundingBox();
     const todayBox = await ipad.locator('.day.today').boundingBox();
@@ -225,32 +238,16 @@ async function device(browser, name) {
     await ipad.waitForTimeout(500);
     await ipad.mouse.click(1000, 790);
     await ipad.waitForTimeout(300);
-    const masterNow = await ipad.$$eval('.sheet.front .task-list > li.row .tt-text', (els) => els.map((e) => e.textContent));
     const inToday = await ipad.locator('.day.today .dtask', { hasText: 'Holz bestellen' }).locator('.margin-icon').count();
-    check('a project is one line with its icon (not while empty: "abschließen" in its tab); its tasks on its slip, from there into today (icon before the box)',
-      finishOffered === 1 && emptyInList === 0 && onCard.join() === 'Holz bestellen' && masterNow.includes('Gartenhaus') && !masterNow.includes('Holz bestellen') && inToday === 1,
-      { finishOffered, emptyInList, onCard, masterNow, inToday });
+    check('a project stands in the list only with a next step (its icon; not while empty: "abschließen" in its tab); its slip, from there into today (icon before the box)',
+      finishOffered === 1 && emptyInList === 0 && noStepInList === 0 && withStep[0] === 'I:Holz bestellen' && !withStep.some((t) => t.includes('Gartenhaus'))
+        && slipTitle === 'Gartenhaus' && onCard.includes('Holz bestellen') && inToday === 1,
+      { finishOffered, emptyInList, noStepInList, withStep, slipTitle, onCard, inToday });
     await ipad.waitForTimeout(1500);
     await phone.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await phone.waitForTimeout(2500);
     const phoneList = await phone.$$eval('.sheet.front .task-list > li.row .tt-text', (els) => els.map((e) => e.textContent));
-    check('the project arrives on the other device', phoneList.includes('Gartenhaus') && !phoneList.includes('Holz bestellen'), phoneList);
-
-    // its next step: the arrow on the slip; then the step stands in the list instead of the project, its icon opens the slip
-    await ipad.locator('.sheet.front .project-line', { hasText: 'Gartenhaus' }).click();
-    await ipad.waitForSelector('.postit.pslip.shown');
-    await ipad.locator('.pslip-row', { hasText: 'Holz bestellen' }).locator('.next-mark').click();
-    await ipad.waitForTimeout(300);
-    const onTop = await ipad.$$eval('.pslip-next .pslip-row .tt-text', (els) => els.map((e) => e.textContent));
-    await ipad.mouse.click(1000, 790);
-    await ipad.waitForTimeout(300);
-    const withStep = await ipad.$$eval('.sheet.front .task-list > li.row', (els) => els.map((e) => (e.classList.contains('project-line') ? 'P:' : '') + (e.querySelector('.lead-icon') ? 'I:' : '') + e.querySelector('.tt-text').textContent));
-    await ipad.locator('.sheet.front .lead-icon').first().click();
-    const slipAgain = await ipad.locator('.postit.pslip.shown .pslip-title').textContent();
-    await ipad.mouse.click(1000, 790);
-    check('the next step stands on top of the list in place of its project; its icon opens the slip',
-      onTop.join() === 'Holz bestellen' && withStep[0] === 'I:Holz bestellen' && !withStep.some((t) => t.includes('Gartenhaus')) && slipAgain === 'Gartenhaus',
-      { onTop, withStep, slipAgain });
+    check('the project (its next step) arrives on the other device', phoneList.includes('Holz bestellen') && !phoneList.includes('Gartenhaus'), phoneList);
 
     // done yesterday, but never written into a day: "erledigt" on its post-it asks for the day
     await ipad.locator('.sheet.front .new-line input').fill('Fahrrad flicken');

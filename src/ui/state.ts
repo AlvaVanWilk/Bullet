@@ -38,7 +38,7 @@ export type PostItTarget =
   | { kind: 'day'; day: string; rect: DOMRect };
 
 export interface UiState {
-  view: { kind: 'week' } | { kind: 'category'; id: string } | { kind: 'project'; id: string; page?: 'ideas' } | { kind: 'archive' } | { kind: 'waiting' } | { kind: 'household' } | { kind: 'training' } | { kind: 'exercise'; id: string; entry?: boolean };
+  view: { kind: 'week' } | { kind: 'category'; id: string } | { kind: 'project'; id: string; page?: 'ideas' } | { kind: 'archive' } | { kind: 'waiting' } | { kind: 'household' } | { kind: 'training' } | { kind: 'exercise'; id: string; entry?: boolean } | { kind: 'parked' };
   /** 0 = this week, -1 = last week … */
   weekOffset: number;
   postIt: PostItTarget | null;

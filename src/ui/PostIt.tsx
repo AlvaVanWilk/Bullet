@@ -29,6 +29,7 @@ import { ChoreMinutesNote, ChoreNote, ChoresTodayNote } from './Household';
 import { ThoughtNote, ThreadNote } from './Ideas';
 import { longDay, ShareButton } from './Share';
 import { startPicking } from './Select';
+import { BeachChairIcon } from './Parked';
 import { ExerciseNote, LiftNote, SetsNote } from './Training';
 
 const WIDTH = 312;
@@ -121,6 +122,7 @@ function CarryHint(props: { task: Task; today: DayKey; close: () => void }) {
             props.close();
           }}
         >{sure ? 'wirklich streichen?' : 'nicht mehr nötig'}</button>
+        <button type="button" class="chip" onClick={() => { store.park([t.id], true); props.close(); }}>⛱ Pause im Strandkorb</button>
         <button type="button" class="chip ghost" onClick={() => store.updateTask(t.id, { carryOk: carried })}>passt so</button>
       </div>
     </div>
@@ -336,6 +338,25 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
         </div>
       )}
 
+      {task.doneAt == null && !task.smart && (
+        <div class="note-row note-today">
+          {openToday ? (
+            <span class="note-bang on today-mark">• steht heute</span>
+          ) : (
+            <button type="button" class="note-bang" onClick={() => store.addEntry(task.id, today)} title="in den heutigen Tag schreiben (wie hineinziehen)">→ in heute</button>
+          )}
+          <button
+            type="button"
+            class={`note-bang park ${task.parked ? 'on' : ''}`}
+            onClick={() => { store.park([task.id], !task.parked); if (!task.parked) props.close(); }}
+            title={task.parked ? 'zurück in die Liste' : 'eine Pause machen lassen: raus aus der Liste, bis du sie zurückholst'}
+          >
+            <BeachChairIcon size={18} />
+            {task.parked ? 'zurück in die Liste' : 'in den Strandkorb'}
+          </button>
+        </div>
+      )}
+      {task.parked && <p class="note-hint park-hint">Macht gerade Pause im Strandkorb.{task.deadline ? ' Ihre Deadline gilt trotzdem.' : ''}</p>}
       {task.doneAt == null && <PendingRow task={task} today={today} />}
 
       <label class="note-row note-date">

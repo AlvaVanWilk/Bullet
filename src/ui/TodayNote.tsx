@@ -4,7 +4,7 @@
 // tomorrow (on this device).
 
 import { addDays, mondayOf } from '../lib/dates';
-import { entriesByTask, morningSuggestions, waitingTooLong } from '../lib/logic';
+import { entriesByTask, morningSuggestions, rested, waitingTooLong } from '../lib/logic';
 import { store } from '../store/store';
 import { device, useNow, useObservable, useStore } from './state';
 import { sinceLabel } from './Waiting';
@@ -19,7 +19,8 @@ export function TodayNote(props: { today: string }) {
   const focus = store.review(addDays(mondayOf(props.today), -7))?.focus ?? [];
   const ideas = morningSuggestions(snap, props.today, 3, entriesByTask(snap.entries), focus);
   const chase = waitingTooLong(snap, Math.max(now, Date.now())).slice(0, 3);
-  if (!ideas.length && !chase.length) return null;
+  const back = rested(snap, props.today, Math.max(now, Date.now()));
+  if (!ideas.length && !chase.length && !back) return null;
   const close = () => device.set({ todayNoteClosed: props.today });
   return (
     <aside class="today-postit" aria-label="Für heute">
@@ -37,6 +38,21 @@ export function TodayNote(props: { today: string }) {
                 <small class="tp-why">{why}</small>
               </li>
             ))}
+          </ul>
+        </>
+      )}
+      {back && (
+        <>
+          <div class="today-postit-head">⛱ ausgeruht?</div>
+          <ul>
+            <li class="tp-chase">
+              <span class="tp-text">{back.text}</span>
+              <small class="tp-why">liegt seit einer Weile im Strandkorb</small>
+              <span class="tp-acts">
+                <button type="button" class="chip" onClick={() => store.park([back.id], false)}>zurück in die Liste</button>
+                <button type="button" class="chip" onClick={() => store.parkStays(back.id)}>darf bleiben</button>
+              </span>
+            </li>
           </ul>
         </>
       )}

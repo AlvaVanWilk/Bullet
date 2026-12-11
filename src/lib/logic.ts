@@ -1,7 +1,7 @@
 // What shows where. Pure functions over a snapshot of the records, so the
 // rules can be tested without any interface.
 
-import { addDays, compareDays, daySearchText, parseDay, shortWeekday, weekDays, type DayKey } from './dates';
+import { addDays, compareDays, daySearchText, parseDay, shortWeekday, weekDays, weekdayIndex as weekdayOf, type DayKey } from './dates';
 import { choreDayView, planDone } from './chores';
 import type { Area, Award, CalEvent, Category, Chore, ChoreDay, ChoreTick, Thought, Thread, Deco, Entry, Hide, Project, Review, Exercise, Lift, Settings, Special, Task, TaskLink } from './model';
 
@@ -227,7 +227,8 @@ function listRows(s: Snapshot, now: number, include: (t: Task) => boolean): List
   const anchors = new Map<string, string | null>();
   const free: Task[] = [];
   for (const t of live) {
-    if (!include(t) || isWaiting(t, byId)) continue;
+    // in the beach chair: off the lists for now
+    if (!include(t) || isWaiting(t, byId) || (t.parked && t.doneAt == null)) continue;
     const anchor = anchorOf(t, byId);
     anchors.set(t.id, anchor);
     free.push(t);
@@ -297,7 +298,8 @@ export function masterEntries(s: Snapshot, now: number, seenAt = 0): MasterEntry
     ...rows.filter((r) => r.task.smart).map((row) => ({ kind: 'task' as const, row })),
     ...projects
       .map(({ project, rows, next, empty }) => ({ kind: 'project' as const, project, rows: rows.filter((r) => !settled(r)), next, empty }))
-      .filter((e) => !e.empty || e.rows.length > 0),
+      // a project stands in the list only with a next step set (or struck, finished)
+      .filter((e) => e.project.doneAt != null || e.rows.length > 0),
     ...steps,
     ...rows.filter((r) => !r.task.smart).map((row) => ({ kind: 'task' as const, row })),
   ];
@@ -510,7 +512,7 @@ export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = 
   const byId = new Map(s.tasks.map((t) => [t.id, t]));
   const yesterday = addDays(today, -1);
   const openProjects = new Set(s.projects.filter((p) => !p.deleted && p.doneAt == null).map((p) => p.id));
-  const candidates = s.tasks.filter((t) => !t.deleted && t.doneAt == null && !t.smart && !t.pending && !isWaiting(t, byId)
+  const candidates = s.tasks.filter((t) => !t.deleted && t.doneAt == null && !t.smart && !t.pending && !t.parked && !isWaiting(t, byId)
     && !isOpenToday(t, today, index) && t.deferredOn !== today && (!t.projectId || openProjects.has(t.projectId)));
   const out: Suggestion[] = [];
   const take = (list: Task[], why: (t: Task) => string) => {
@@ -579,6 +581,22 @@ export function weekLook(s: Snapshot, monday: DayKey, index = entriesByTask(s.en
   add(open.filter((t) => t.important).sort(byCreated));
   add([...open].sort(byCreated));
   return { done, projects, left, candidates };
+}
+
+// --- the beach chair ----------------------------------------------------------------------
+
+/** The tasks taking a break, the longest there first. */
+export function parkedTasks(s: Snapshot): Task[] {
+  return s.tasks.filter((t) => !t.deleted && t.doneAt == null && t.parked).sort((a, b) => a.parked! - b.parked!);
+}
+
+/** After so many days in the beach chair, a task may be asked about (on a Monday, one at a time). */
+export const PARK_ASK_DAYS = 14;
+
+/** On a Monday: the one that has rested longest (and was not asked about lately), to ask whether it is ready. */
+export function rested(s: Snapshot, today: DayKey, now: number): Task | null {
+  if (weekdayOf(today) !== 0) return null;
+  return parkedTasks(s).find((t) => now - (t.parkSeen ?? t.parked!) >= PARK_ASK_DAYS * DAY_MS) ?? null;
 }
 
 /** "done": ticked a moment ago, struck through on its way out of the head of the week. */

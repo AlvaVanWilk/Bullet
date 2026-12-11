@@ -59,8 +59,9 @@ Bedienung und Einrichtung: `README.md`.
 - Projekte (`project`, `task.projectId`): dritte Lasche „Projekte“ in der Seitenleiste.
   In der Masterliste steht nur eine Zeile pro Projekt, alle ganz oben (untereinander nach
   Anlegezeit, ohne Abstand zur Überschrift oder zu den Aufgaben darunter: oben ja, aber
-  kein Thron), mit seinem Bild davor; ein offenes Projekt ohne offene Aufgaben hat keine
-  Zeile (in der Lasche „Projekte“ dann ein leises „abschließen“); „!“ und „•“ liegen darüber. Antippen → ein Zettel, ganz
+  kein Thron), mit seinem Bild davor – aber nur, solange ein nächster Schritt festgelegt ist (ohne
+  ihn keine Zeile; abgeschlossene stehen noch durchgestrichen da); ein offenes Projekt ohne offene
+  Aufgaben in der Lasche „Projekte“ mit einem leisen „abschließen“; „!“ und „•“ liegen darüber. Antippen → ein Zettel, ganz
   leicht in der Projektfarbe getönt, mit einer Falz längs und quer (Kreuz in der
   Mitte, kein Knittern), klappt sich lang und schmal über der Seitenleiste direkt
   unter der Projektzeile auf (offene Aufgaben, daraus in heute ziehen; daneben tippen
@@ -214,7 +215,15 @@ Bedienung und Einrichtung: `README.md`.
   mehr nötig?“ mit „in Teile zerlegen“ (öffnet die Zeile für Unteraufgaben), „abgeben“ (wartet auf …),
   „nicht mehr nötig“ (zweimal: löschen) und „passt so“ (`task.carryOk`; fragt erst 5 Tage später wieder).
   Nicht bei wartenden und nicht bei der Haushaltsaufgabe.
-- Post-it einer Aufgabe: Kategorie, Projekt und Bereich je als Auswahlmenü (mit „ohne“).
+- Strandkorb (`task.parked`, `src/ui/Parked.tsx`): ein Parkplatz ohne Scham für Aufgaben, die schon lange
+  in der Liste stehen und drücken. „⛱ in den Strandkorb“ im Post-it (auch im Hinweis „oft mitgenommen“ und
+  in der Mehrfachauswahl) → raus aus Masterliste, Kategorien, Projektseiten, Vorschlägen und Zettel „für
+  heute“; die Deadline gilt weiter. Unter der Masterliste leise „⛱ n im Strandkorb“ → eigene Seite „Im
+  Strandkorb“ (Hinweistext, Liste mit „seit …“ und „↩ zurück“, antippen → Post-it mit „zurück in die
+  Liste“). Montags fragt der Zettel „für heute“ nach der, die am längsten ruht (≥ 14 Tage, `rested`):
+  „⛱ ausgeruht?“ – „zurück in die Liste“ oder „darf bleiben“ (`parkSeen`, fragt 14 Tage nicht mehr).
+- Post-it einer Aufgabe: „→ in heute“ schreibt sie in den heutigen Tag wie Hineinziehen (steht sie schon
+  da: „• steht heute“). Kategorie, Projekt und Bereich je als Auswahlmenü (mit „ohne“).
   In der Notiz beendet Enter die Eingabe, Shift+Enter macht eine neue Zeile. Erledigte
   Aufgaben haben „wieder offen“ (außer im Tag, dort ist das Kästchen).
 - Nächster Schritt (`task.next`): höchstens einer offen pro Projekt (sonst plant man,
@@ -228,7 +237,7 @@ Bedienung und Einrichtung: `README.md`.
   Erledigungsreihenfolge), und geht wie alles Erledigte. Wartet die Folgeaufgabe noch auf
   eine andere Mutter, wird sie nächster Schritt, sobald sie frei ist (wenn das Projekt
   dann keinen hat).
-  Ohne nächsten Schritt: die Projektzeile mit blassem „→ ?“.
+  Ohne nächsten Schritt hat das Projekt keine Zeile in der Masterliste (in der Lasche „Projekte“ steht es weiter).
 - Die Lasche „Master“ bringt im Hauptfenster auch die Planungsseite (Woche) nach vorn.
 - Hauptseite: Kopf (Kalenderwoche, Boxen Termine/Deadlines/Besonderes) scrollt nicht.
   Tage von Montag bis heute; heute nie unterhalb der Fenstermitte. Vergangene Termine

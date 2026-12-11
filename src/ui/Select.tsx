@@ -161,6 +161,11 @@ export function PickBar() {
         <span class="pick-count">{n === 0 ? 'Aufgaben antippen' : n === 1 ? '1 ausgewählt' : `${n} ausgewählt`}</span>
         <button type="button" class="chip" disabled={!n} onClick={() => { for (const t of tasks) if (t.doneAt == null && !t.smart) store.setDone(t.id, true, today); done(); }}>✓ erledigt</button>
         <button type="button" class="chip" disabled={!n} onClick={() => { for (const t of tasks) if (t.doneAt == null) store.addEntry(t.id, today); done(); }}>in heute</button>
+        {tasks.length > 0 && tasks.every((t) => t.parked) ? (
+          <button type="button" class="chip" onClick={() => { store.park(tasks.map((t) => t.id), false); done(); }}>↩ zurück in die Liste</button>
+        ) : (
+          <button type="button" class="chip" disabled={!n} onClick={() => { store.park(tasks.map((t) => t.id), true); done(); }}>⛱ Strandkorb</button>
+        )}
         <button type="button" class={`chip ${panel === 'move' ? 'on' : ''}`} disabled={!n} onClick={() => { setPanel(panel === 'move' ? null : 'move'); setProjectFor(null); }}>verschieben …</button>
         <button
           type="button"

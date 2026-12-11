@@ -45,6 +45,13 @@ export interface Task extends Base {
   after?: string[];
   /** The day a deadline was pushed on to the next: ">" in its box that day; the deadline stays. */
   deferredOn?: DayKey | null;
+  /**
+   * Taking a break in the beach chair ("Strandkorb"): since when (none: in the lists). It is off
+   * the lists until fetched back; its deadline still shows.
+   */
+  parked?: number | null;
+  /** when the note "für heute" last asked about it in the beach chair */
+  parkSeen?: number | null;
   /** How often it had been carried on when "passt so" was said to the hint about it (it comes back later). */
   carryOk?: number | null;
   /** The project the task belongs to: in the master list it stands only inside its project. */

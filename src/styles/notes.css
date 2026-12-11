@@ -991,3 +991,16 @@ body.picking [data-row] { cursor: pointer; }
 @keyframes tab-call { 0%, 100% { transform: none; } 40% { transform: translateX(-5px); } }
 @media (prefers-reduced-motion: reduce) { .page-tab.tab-waiting.calls { animation: none; } }
 .arch-date.too-long { color: var(--red); font-weight: 600; }
+
+/* the beach chair: the quiet line under the master list, its page, the buttons in the post-it */
+.icon.beach-chair path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.parked-line { display: inline-flex; align-items: center; gap: 6px; align-self: flex-end; margin: 2px 4px 4px auto; padding: 2px 8px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); font: inherit; font-size: calc(var(--hand-size, 21px) * 0.76); cursor: pointer; }
+@media (hover: hover) { .parked-line:hover { background: rgba(43, 43, 48, 0.05); color: var(--ink); } }
+.park-badge::before { background: #e8dcc0 !important; }
+.park-badge .beach-chair { color: var(--ink); }
+.parked-list .row { align-items: baseline; }
+.park-back { margin-left: 10px; font-size: calc(var(--hand-size, 21px) * 0.7); flex: none; }
+.note-today { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.note-bang.park { display: inline-flex; align-items: center; gap: 5px; }
+.today-mark { color: var(--ink-soft); }
+.park-hint { margin: -2px 0 6px; }

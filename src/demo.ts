@@ -130,6 +130,10 @@ export function seedDemo(today: DayKey) {
   store.updateExercise(band.id, { muscles: ['ausdauer'], unit: 'stufe' });
   store.addLift(band.id, 6, 20, null, addDays(today, -1));
   for (const [ago, w, r] of [[17, 30, 12], [10, 32.5, 10], [3, 32.5, 12]] as const) store.addLift(ruder.id, w, r, null, addDays(today, -ago));
+  // two that take a break in the beach chair
+  const urlaub = store.addTask('Fotobuch vom Sommer gestalten')!;
+  const keller2 = store.addTask('Alte Unterlagen einscannen')!;
+  store.park([urlaub.id, keller2.id], true);
   // carried on day after day: its post-it asks about it
   const ordner = store.addTask('Ordner mit Versicherungen sortieren')!;
   for (const n of [9, 8, 6, 5, 2, 1]) store.addEntry(ordner.id, addDays(today, -n));

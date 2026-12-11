@@ -20,6 +20,7 @@ import { SubtaskListRows } from './Subtasks';
 import { HouseIcon, CleanDoodle } from './Household';
 import { allClean, dueChores, isPlanned, planDone } from '../lib/chores';
 import { device, ui, useDevice, useNow, useStore, useToday, useUi } from './state';
+import { ParkedLine } from './Parked';
 import { PickButton } from './Select';
 
 const SWAP_MS = 640;
@@ -384,6 +385,7 @@ function MasterList(props: { active: boolean }) {
         })}
         {!entries.length && <li class="empty-hint">Hier entsteht deine Liste. Schreib unten los und drück Enter.</li>}
       </ul>
+      <ParkedLine />
       <NewLine
         placeholder="Neue Aufgabe …"
         onEnter={(text) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  carriedCount, carryHintDue, morningSuggestions, waitsTooLong, weekLook, reviewQuestion, REVIEW_QUESTIONS,
+  carriedCount, carryHintDue, morningSuggestions, parkedTasks, rested, waitsTooLong, weekLook, reviewQuestion, REVIEW_QUESTIONS,
   ALL_DONE, archiveList, areaRows, categoryProjects, categoryRows, dayItems, daySubtasks, deadlineFor, nestDayItems, pageSubtasks, entriesByTask, followSuggestions, followUps, hiddenKeys, isOpenToday, linkedTasks, masterRows, masterTasks,
   openLinkCounts, prepRows, prepSuggestions, wouldLoop, masterEntries, nextStep, projectMarks, projectProgress, projectRows, projectSuggestions, categoryTasks,
   specialLinkKey, specialsOn, suggestions, todaySuggestions, visibleEvents, weekDeadlines, type ArchiveQuery, type Snapshot,
@@ -206,13 +206,15 @@ describe('projects', () => {
   it('stand on top of the master list as one line each, in the order made, without their tasks', () => {
     const s = withProjects([
       task('a', { createdAt: 1 }),
-      task('p1', { createdAt: 5, projectId: 'garten' }),
+      task('p1', { createdAt: 5, projectId: 'garten', next: true }),
       task('b', { createdAt: 10 }),
       task('c', { createdAt: 30, projectId: 'gone' }),
     ], [project('garten', { createdAt: 8 }), project('gone', { createdAt: 2, deleted: true }), project('later', { createdAt: 40 })]);
     const line = masterEntries(s, NOW).map((e) => (e.kind === 'project' ? `[${e.project.id}]` : e.row.task.id));
     // the task of a deleted project stands in the list again; "later" has nothing in it yet
     expect(line).toEqual(['[garten]', 'a', 'b', 'c']);
+    // without a next step set, a project has no line in the master list
+    expect(masterEntries(withProjects([task('p1', { projectId: 'garten' })], [project('garten')]), NOW)).toEqual([]);
     expect(projectRows(s, 'garten', NOW).map((r) => r.task.id)).toEqual(['p1']);
   });
 
@@ -236,15 +238,15 @@ describe('projects', () => {
     // the new step hangs under the one done before it (written in once that is struck)
     expect(p.kind === 'project' && p.rows[1].anchor).toBe('s1');
     expect(nextStep(s, 'p')!.id).toBe('s2');
-    // long done, the old step is gone; without an open one the project stands there
+    // long done, the old step is gone; without an open one the project has no line
     const later = withProjects([{ ...tasks[1], doneAt: NOW - 30 * DAY }, { ...tasks[2], next: false }], [project('p')]);
-    expect(masterEntries(later, NOW).map((e) => e.kind === 'project' && `${e.rows.length}:${e.next?.id ?? '?'}`)).toEqual(['0:?']);
+    expect(masterEntries(later, NOW)).toEqual([]);
   });
 
   it('have no line in the master list while nothing is open in them', () => {
     const s = withProjects([
       task('a', { createdAt: 1 }),
-      task('x', { projectId: 'voll' }),
+      task('x', { projectId: 'voll', next: true }),
       task('y', { projectId: 'erledigt', doneAt: NOW - DAY, doneDay: TODAY }),
     ], [project('voll', { createdAt: 1 }), project('leer', { createdAt: 2 }), project('erledigt', { createdAt: 3 }), project('fertig', { createdAt: 4, doneAt: NOW - DAY })]);
     const line = masterEntries(s, NOW).map((e) => (e.kind === 'project' ? `[${e.project.id}]` : e.row.task.id));
@@ -563,5 +565,25 @@ describe('looking back on a week', () => {
     const got = morningSuggestions(s, '2026-11-23', 3, undefined, ['d']);
     expect(got[0]).toMatchObject({ why: 'Vorrang diese Woche' });
     expect(got[0].task.id).toBe('d');
+  });
+});
+
+describe('the beach chair', () => {
+  it('takes a task off the lists until fetched back, and asks on a Monday about the one rested longest', () => {
+    const s = snap([
+      task('a', { createdAt: 1 }),
+      task('b', { createdAt: 2, parked: NOW - 20 * DAY }),
+      task('c', { createdAt: 3, parked: NOW - 2 * DAY, categoryId: 'k' }),
+    ]);
+    expect(masterEntries(s, NOW).map((e) => e.kind === 'task' && e.row.task.id)).toEqual(['a']);
+    expect(parkedTasks(s).map((t) => t.id)).toEqual(['b', 'c']);
+    expect(categoryTasks(s, 'k', NOW)).toEqual([]);
+    expect(morningSuggestions(s, TODAY, 3).map((g) => g.task.id)).toEqual(['a']);
+    const monday = '2026-11-16';
+    const at = Date.parse(`${monday}T09:00:00`);
+    const s2 = snap([task('b', { parked: at - 20 * DAY }), task('c', { parked: at - 2 * DAY })]);
+    expect(rested(s2, monday, at)!.id).toBe('b');
+    expect(rested(s2, '2026-11-17', at)).toBeNull();
+    expect(rested(snap([task('b', { parked: at - 20 * DAY, parkSeen: at - DAY })]), monday, at)).toBeNull();
   });
 });

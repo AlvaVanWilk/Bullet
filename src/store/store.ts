@@ -245,6 +245,24 @@ export class Store {
   }
 
   /** Lies with someone else for now ("wartet auf …"), or not any more (who: null). */
+  /** Into the beach chair (a break, off the lists) or back out of it. */
+  park(ids: string[], on: boolean) {
+    for (const id of ids) {
+      const t = this.task(id);
+      if (!t || t.smart || t.doneAt != null) continue;
+      this.put({ ...t, parked: on ? this.now() : null, parkSeen: null });
+    }
+    this.changed(true);
+  }
+
+  /** Asked about in the beach chair and left there: asked again a while later. */
+  parkStays(id: string) {
+    const t = this.task(id);
+    if (!t?.parked) return;
+    this.put({ ...t, parkSeen: this.now() });
+    this.changed(true);
+  }
+
   /** Asked about a task that waits long (chased, or let wait on): asked again a week later. */
   nudgeWaiting(id: string) {
     const t = this.task(id);
