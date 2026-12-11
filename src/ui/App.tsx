@@ -19,6 +19,7 @@ import { QrSheet } from './Pay';
 import { PageTabs } from './PageTabs';
 import { HouseholdView } from './Household';
 import { ExercisePage, TrainingView } from './Training';
+import { GiftLayer } from './Specials';
 import { ParkedView } from './Parked';
 import { PhotoViewer } from './Photos';
 import { PostItLayer } from './PostIt';
@@ -127,6 +128,7 @@ export function App() {
       <ShareSheet />
       <PickBar />
       <NoteHover />
+      <GiftLayer />
       {STAGE === 'test' && <div class="test-badge" aria-hidden="true">Test</div>}
     </div>
   );

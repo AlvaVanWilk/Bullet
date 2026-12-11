@@ -1,9 +1,9 @@
 // What shows where. Pure functions over a snapshot of the records, so the
 // rules can be tested without any interface.
 
-import { addDays, compareDays, daySearchText, parseDay, shortWeekday, weekDays, weekdayIndex as weekdayOf, type DayKey } from './dates';
+import { addDays, compareDays, daySearchText, parseDay, weekDays, weekdayIndex as weekdayOf, type DayKey } from './dates';
 import { choreDayView, planDone } from './chores';
-import type { Area, Award, CalEvent, Category, Chore, ChoreDay, ChoreTick, Thought, Thread, Deco, Entry, Hide, Project, Review, Exercise, Lift, Settings, Special, Task, TaskLink } from './model';
+import type { Area, Award, CalEvent, Category, Chore, ChoreDay, ChoreTick, Thought, Thread, Deco, Entry, Hide, Project, Review, Exercise, Lift, Gift, Settings, Special, Task, TaskLink } from './model';
 
 export interface Snapshot {
   tasks: Task[];
@@ -23,6 +23,7 @@ export interface Snapshot {
   reviews: Review[];
   exercises: Exercise[];
   lifts: Lift[];
+  gifts: Gift[];
   settings: Settings;
 }
 
@@ -508,32 +509,27 @@ export interface Suggestion { task: Task; why: string }
  * days, what was left yesterday, a next step of a project, something important, then what has
  * stood in the list longest. Not what is in today already, waits, or is given away.
  */
-export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = entriesByTask(s.entries), focus: string[] = []): Suggestion[] {
+export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = entriesByTask(s.entries)): Suggestion[] {
   const byId = new Map(s.tasks.map((t) => [t.id, t]));
-  const yesterday = addDays(today, -1);
   const openProjects = new Set(s.projects.filter((p) => !p.deleted && p.doneAt == null).map((p) => p.id));
   const candidates = s.tasks.filter((t) => !t.deleted && t.doneAt == null && !t.smart && !t.pending && !t.parked && !isWaiting(t, byId)
     && !isOpenToday(t, today, index) && t.deferredOn !== today && (!t.projectId || openProjects.has(t.projectId)));
-  const out: Suggestion[] = [];
-  const take = (list: Task[], why: (t: Task) => string) => {
-    for (const t of list) {
-      if (out.length >= max) return;
-      if (!out.some((o) => o.task.id === t.id)) out.push({ task: t, why: why(t) });
-    }
-  };
-  // what the look back on last week said should come first
-  take(focus.map((id) => candidates.find((t) => t.id === id)).filter((t): t is Task => !!t), () => 'Vorrang diese Woche');
-  const soon = candidates
-    .filter((t) => t.deadline && compareDays(t.deadline, today) > 0 && compareDays(t.deadline, addDays(today, 4)) <= 0)
-    .sort((a, b) => compareDays(a.deadline!, b.deadline!));
-  take(soon, (t) => (t.deadline === addDays(today, 1) ? 'Deadline morgen' : `Deadline ${shortWeekday(t.deadline!)}`));
-  const left = candidates.filter((t) => (index.get(t.id) ?? []).some((e) => e.day === yesterday && !e.retro));
-  take(left, () => 'gestern liegen geblieben');
-  const steps = candidates.filter((t) => t.next);
-  take(steps, (t) => `nächster Schritt · ${s.projects.find((p) => p.id === t.projectId)?.name ?? 'Projekt'}`);
-  take(candidates.filter((t) => t.important).sort(byCreated), () => 'wichtig');
-  take([...candidates].sort(byCreated), () => 'wartet schon lange in der Liste');
-  return out;
+  // what has lain around longest and was taken along most often, not what is due soon:
+  // the point is to get old things off the list
+  const todayMs = parseDay(today).getTime();
+  const scored = candidates.map((t) => {
+    const age = Math.max(0, Math.floor((todayMs - t.createdAt) / DAY_MS));
+    const carried = carriedCount(t, index.get(t.id), today);
+    return { t, age, carried, score: age + 7 * carried };
+  }).sort((a, b) => b.score - a.score || byCreated(a.t, b.t));
+  return scored.slice(0, max).map(({ t, age, carried }) => ({ task: t, why: lyingWhy(age, carried) }));
+}
+
+function lyingWhy(age: number, carried: number): string {
+  if (carried >= 2) return `schon ${carried}× angegangen`;
+  if (age >= 14) return `liegt seit ${Math.floor(age / 7)} Wochen herum`;
+  if (age >= 2) return `liegt seit ${age} Tagen herum`;
+  return 'wartet in der Liste';
 }
 
 // --- looking back on a week ------------------------------------------------------------------
@@ -556,11 +552,9 @@ export interface WeekLook {
   projects: Project[];
   /** open tasks carried through the week most, without being done */
   left: Task[];
-  /** what might come first next week */
-  candidates: Task[];
 }
 
-/** What a week brought: what got done (and in which projects), what stayed, and what might come first next. */
+/** What a week brought: what got done (and in which projects) and what stayed. */
 export function weekLook(s: Snapshot, monday: DayKey, index = entriesByTask(s.entries)): WeekLook {
   const sunday = addDays(monday, 6);
   const inWeek = (d: DayKey | null | undefined) => !!d && compareDays(d, monday) >= 0 && compareDays(d, sunday) <= 0;
@@ -570,17 +564,7 @@ export function weekLook(s: Snapshot, monday: DayKey, index = entriesByTask(s.en
   const projects = projectIds.map((id) => s.projects.find((p) => p.id === id && !p.deleted)).filter((p): p is Project => !!p);
   const days = (t: Task) => new Set((index.get(t.id) ?? []).filter((e) => !e.deleted && inWeek(e.day)).map((e) => e.day)).size;
   const left = live.filter((t) => t.doneAt == null && days(t) >= 2).sort((a, b) => days(b) - days(a) || byCreated(a, b)).slice(0, 3);
-  const byId = new Map(s.tasks.map((t) => [t.id, t]));
-  const open = live.filter((t) => t.doneAt == null && !t.pending && !isWaiting(t, byId));
-  const next = addDays(sunday, 7);
-  const candidates: Task[] = [];
-  const add = (list: Task[]) => { for (const t of list) if (candidates.length < 8 && !candidates.includes(t)) candidates.push(t); };
-  add(open.filter((t) => t.deadline && compareDays(t.deadline, sunday) > 0 && compareDays(t.deadline, next) <= 0).sort((a, b) => compareDays(a.deadline!, b.deadline!)));
-  add(left.filter((t) => open.includes(t)));
-  add(open.filter((t) => t.next));
-  add(open.filter((t) => t.important).sort(byCreated));
-  add([...open].sort(byCreated));
-  return { done, projects, left, candidates };
+  return { done, projects, left };
 }
 
 // --- the beach chair ----------------------------------------------------------------------

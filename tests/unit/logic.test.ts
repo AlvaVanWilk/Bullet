@@ -18,7 +18,7 @@ function entry(id: string, taskId: string, day: string): Entry {
   return { id, type: 'entry', updatedAt: 1, taskId, day, createdAt: 1 };
 }
 function snap(tasks: Task[], entries: Entry[] = [], specials: Special[] = []): Snapshot {
-  return { tasks, categories: [], projects: [], areas: [], entries, specials, hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], reviews: [], exercises: [], lifts: [], settings: DEFAULT_SETTINGS };
+  return { tasks, categories: [], projects: [], areas: [], entries, specials, hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], reviews: [], exercises: [], lifts: [], gifts: [], settings: DEFAULT_SETTINGS };
 }
 const states = (s: Snapshot, day: string) => dayItems(s, day, TODAY).map((i) => `${i.task.id}:${i.kind}:${i.state}`);
 
@@ -518,21 +518,23 @@ describe('carried on', () => {
 });
 
 describe('for today', () => {
-  it('suggests a few: a deadline soon, what was left yesterday, a next step, something important; never what is in today', () => {
+  it('suggests what lay around longest or was taken along most, never a deadline first, nor what is in today or parked', () => {
     const today = '2026-11-16';
+    const t0 = Date.parse(`${today}T00:00:00`);
     const tasks = [
-      task('soon', { deadline: '2026-11-18' }),
-      task('far', { deadline: '2026-12-20' }),
-      task('left'),
-      task('in', {}),
-      task('away', { pending: { who: 'Lena', since: 0 } }),
-      task('imp', { important: true }),
+      task('soon', { deadline: '2026-11-18', createdAt: t0 - 2 * DAY }),
+      task('old', { createdAt: t0 - 30 * DAY }),
+      task('carried', { createdAt: t0 - 5 * DAY }),
+      task('in', { createdAt: t0 - 90 * DAY }),
+      task('away', { pending: { who: 'Lena', since: 0 }, createdAt: t0 - 90 * DAY }),
+      task('beach', { parked: t0 - DAY, createdAt: t0 - 90 * DAY }),
     ];
-    const s = snap(tasks, [entry('e1', 'left', '2026-11-15'), entry('e2', 'in', today)]);
+    const carried = ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12'].map((d, i) => entry(`c${i}`, 'carried', d));
+    const s = snap(tasks, [...carried, entry('e2', 'in', today)]);
     const got = morningSuggestions(s, today, 3);
-    expect(got.map((g) => g.task.id)).toEqual(['soon', 'left', 'imp']);
-    expect(got[0].why).toBe('Deadline Mi');
-    expect(got[1].why).toBe('gestern liegen geblieben');
+    expect(got.map((g) => g.task.id)).toEqual(['carried', 'old', 'soon']);
+    expect(got[0].why).toBe('schon 4× angegangen');
+    expect(got[1].why).toBe('liegt seit 4 Wochen herum');
   });
   it('asks about something given away after ten days, and a week after it was asked', () => {
     const day = 86400000;
@@ -546,7 +548,7 @@ describe('for today', () => {
 });
 
 describe('looking back on a week', () => {
-  it('knows what got done in it, what wandered along, and what might come first; and puts that first in the morning', () => {
+  it('knows what got done in it, and what wandered along', () => {
     const monday = '2026-11-16';
     const tasks = [
       task('a', { doneAt: 10, doneDay: '2026-11-17', projectId: 'p' }),
@@ -559,12 +561,7 @@ describe('looking back on a week', () => {
     expect(look.done.map((t) => t.id)).toEqual(['a']);
     expect(look.projects.map((p) => p.name)).toEqual(['Garten']);
     expect(look.left.map((t) => t.id)).toEqual(['c']);
-    expect(look.candidates[0].id).toBe('c');
     expect(REVIEW_QUESTIONS).toContain(reviewQuestion(monday));
-    // chosen to come first: first on the note of the next week
-    const got = morningSuggestions(s, '2026-11-23', 3, undefined, ['d']);
-    expect(got[0]).toMatchObject({ why: 'Vorrang diese Woche' });
-    expect(got[0].task.id).toBe('d');
   });
 });
 

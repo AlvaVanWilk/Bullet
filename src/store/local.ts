@@ -12,6 +12,10 @@ export interface DeviceState {
   todayNoteClosed?: string | null;
   /** The day the one suggestion of the note "für heute" was taken (no next one that day). */
   todayIdeaTaken?: string | null;
+  /** the special (a gift's id) whose arrival was already played here */
+  specialIntro?: string | null;
+  /** the special (a gift's id) put to rest here for now (normal paper) */
+  specialOff?: string | null;
 }
 
 const KEY = `${STORAGE_PREFIX}device`;

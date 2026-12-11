@@ -21,6 +21,7 @@ import './styles/notes.css';
 import './styles/deco.css';
 import './styles/household.css';
 import './styles/ideas.css';
+import './styles/specials.css';
 import './styles/screens.css';
 import { seedDemo } from './demo';
 import { googleStatus } from './google/calendar';
@@ -36,6 +37,8 @@ applyKnownCover();
 
 async function start() {
   await store.load();
+  // only while developing (vite dev): a handle for checking things by hand in the browser
+  if (import.meta.env.DEV) Object.assign(window, { __bullet: { store, device: (await import('./ui/state')).device } });
   render(<App />, document.getElementById('app')!);
 
   onServerState(() => {

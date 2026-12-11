@@ -18,6 +18,7 @@ import { store } from '../store/store';
 import { GRID } from './baseline';
 import { DayHeading } from './DayHeading';
 import { TodayNote } from './TodayNote';
+import { GiftSpot } from './Gift';
 import { reviewShows, WeekReview } from './Review';
 import { beyondContent, DecoLayer, onDecoMenu, onDecoPress } from './Deco';
 import { clickSuppressed, startDrag } from './drag';
@@ -317,6 +318,7 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
         <DayHeading day={props.day} isToday={isToday} settings={snap.settings} allDone={isToday && dayAllDone(props.items)} />
       </div>
       {isToday && <TodayNote today={props.today} />}
+      {isToday && <GiftSpot today={props.today} />}
       {(special.length > 0 || specials.length > 0) && (
         <ul class="day-specials">
           {special.map((ev) => <li key={ev.id} onClick={(e) => openEvent(ev, e)}>{ev.title}</li>)}
@@ -507,7 +509,7 @@ function DayTaskRow(props: {
 
   return (
     <li
-      class={`dtask ${item.kind} st-${item.state} ${faded ? 'faded' : ''} ${props.sub ? 'sub' : ''} ${props.unfold ? 'unfold' : ''}`}
+      class={`dtask ${item.kind} st-${item.state} ${faded ? 'faded' : ''} ${props.sub ? 'sub' : ''} ${props.unfold ? 'unfold' : ''} ${props.day === props.today && task.doneAt == null && store.giftLocked(task.id) ? 'gifted' : ''}`}
       data-item={task.id}
       data-note={task.note ? task.id : undefined}
       // a chore done besides is carried onto the smart task to count in

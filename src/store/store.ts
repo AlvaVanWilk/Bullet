@@ -10,10 +10,11 @@ import { canBeSubtask, deadlineFor, isWaiting, wouldLoop, type Snapshot } from '
 import { milestone, reachedOnChore, reachedOnDone, reachedOnLift, reachedOnNewDay, reachedOnProject, type Reached } from '../lib/milestones';
 import {
   DEFAULT_SETTINGS, SETTINGS_ID,
-  type AnyRecord, type Area, type Award, type Category, type Chore, type ChoreDay, type ChoreItem, type ChoreTick, type Deco, type Thought, type Thread, type Review, type Exercise, type Lift, type Entry, type Hide,
+  type AnyRecord, type Area, type Award, type Category, type Chore, type ChoreDay, type ChoreItem, type ChoreTick, type Deco, type Thought, type Thread, type Review, type Gift, type Exercise, type Lift, type Entry, type Hide,
   type Project, type Settings, type Special, type Task, type TaskLink,
 } from '../lib/model';
 import { choreDayId, choreDayView, choreTickId, dayBudget, dueChores, planChores, shareOf, urgency } from '../lib/chores';
+import { doneInTime, giftLocked, nextSpecial } from '../lib/gifts';
 import { STORAGE_PREFIX } from '../stage';
 import { isNewer } from './merge';
 
@@ -78,7 +79,7 @@ export class Store {
 
   snapshot(): Snapshot {
     if (this.snapshotCache?.version === this.version) return this.snapshotCache.snap;
-    const snap: Snapshot = { tasks: [], categories: [], projects: [], areas: [], entries: [], specials: [], hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], reviews: [], exercises: [], lifts: [], settings: DEFAULT_SETTINGS };
+    const snap: Snapshot = { tasks: [], categories: [], projects: [], areas: [], entries: [], specials: [], hides: [], decos: [], awards: [], chores: [], choreDays: [], choreTicks: [], thoughts: [], threads: [], reviews: [], exercises: [], lifts: [], gifts: [], settings: DEFAULT_SETTINGS };
     for (const r of this.records.values()) {
       switch (r.type) {
         case 'task': snap.tasks.push(r); break;
@@ -96,6 +97,7 @@ export class Store {
         case 'thought': snap.thoughts.push(r); break;
         case 'thread': snap.threads.push(r); break;
         case 'review': snap.reviews.push(r); break;
+        case 'gift': snap.gifts.push(r); break;
         case 'exercise': snap.exercises.push(r); break;
         case 'lift': snap.lifts.push(r); break;
         case 'settings': {
@@ -249,7 +251,7 @@ export class Store {
   park(ids: string[], on: boolean) {
     for (const id of ids) {
       const t = this.task(id);
-      if (!t || t.smart || t.doneAt != null) continue;
+      if (!t || t.smart || t.doneAt != null || (on && this.giftLocked(id))) continue;
       this.put({ ...t, parked: on ? this.now() : null, parkSeen: null });
     }
     this.changed(true);
@@ -486,7 +488,7 @@ export class Store {
 
   deleteTask(id: string) {
     const task = this.task(id);
-    if (!task) return;
+    if (!task || this.giftLocked(id)) return;
     this.put({ ...task, deleted: true });
     for (const r of [...this.records.values()]) {
       if (r.type === 'entry' && r.taskId === id && !r.deleted) this.put({ ...r, deleted: true });
@@ -1066,6 +1068,41 @@ export class Store {
     if (patch.focus) next.focus = [...new Set(patch.focus)].slice(0, 3);
     this.put(next);
     this.changed(true);
+  }
+
+  // --- the surprise package ---------------------------------------------------------
+
+  gift(day: DayKey): Gift | undefined {
+    const r = this.records.get(stableId('gift', day));
+    return r?.type === 'gift' && !r.deleted ? r : undefined;
+  }
+
+  /** Taken on: the task is written into the day, and the two hours run. */
+  acceptGift(day: DayKey, taskId: string) {
+    if (this.gift(day)) return;
+    this.put({ id: stableId('gift', day), type: 'gift', updatedAt: 0, day, taskId, acceptedAt: this.now() });
+    this.addEntry(taskId, day);
+    this.changed(true);
+  }
+
+  declineGift(day: DayKey) {
+    if (this.gift(day)) return;
+    this.put({ id: stableId('gift', day), type: 'gift', updatedAt: 0, day, declined: true });
+    this.changed(true);
+  }
+
+  /** Done in time: the special of the day is written down (the same on every device). */
+  winGift(day: DayKey) {
+    const g = this.gift(day);
+    const t = g?.taskId ? this.task(g.taskId) : undefined;
+    if (!g || g.wonAt != null || !doneInTime(g, t)) return;
+    this.put({ ...g, wonAt: t!.doneAt!, special: nextSpecial(this.snapshot().gifts, day) });
+    this.changed(true);
+  }
+
+  /** The task of a package that runs stays where it is. */
+  giftLocked(taskId: string): boolean {
+    return giftLocked(this.snapshot(), taskId, this.now());
   }
 
   threadId(projectId: string, a: string, b: string): string {

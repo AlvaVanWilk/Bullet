@@ -403,9 +403,24 @@ export interface Lift extends Base {
   createdAt: number;
 }
 
-export type AnyRecord = Task | Category | Project | Area | Entry | Special | Settings | Hide | Deco | Award | Chore | ChoreDay | ChoreTick | Thought | Thread | Review | Exercise | Lift;
+/**
+ * A surprise package of a day (one per day, its id from the day): a hidden task, taken on
+ * (two hours to do it) or not; done in time, something special for a day (`special`, a key
+ * of lib/gifts.ts SPECIALS).
+ */
+export interface Gift extends Base {
+  type: 'gift';
+  day: DayKey;
+  taskId?: string | null;
+  acceptedAt?: number | null;
+  declined?: boolean | null;
+  wonAt?: number | null;
+  special?: string | null;
+}
+
+export type AnyRecord = Task | Category | Project | Area | Entry | Special | Settings | Hide | Deco | Award | Chore | ChoreDay | ChoreTick | Thought | Thread | Review | Exercise | Lift | Gift;
 export type RecordType = AnyRecord['type'];
-export const RECORD_TYPES: RecordType[] = ['task', 'category', 'project', 'area', 'entry', 'special', 'settings', 'hide', 'deco', 'award', 'chore', 'choreday', 'choretick', 'thought', 'thread', 'review', 'exercise', 'lift'];
+export const RECORD_TYPES: RecordType[] = ['task', 'category', 'project', 'area', 'entry', 'special', 'settings', 'hide', 'deco', 'award', 'chore', 'choreday', 'choretick', 'thought', 'thread', 'review', 'exercise', 'lift', 'gift'];
 
 export const SETTINGS_ID = 'settings';
 

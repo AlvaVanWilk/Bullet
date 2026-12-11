@@ -81,7 +81,7 @@ function CarryHint(props: { task: Task; today: DayKey; close: () => void }) {
   const [sure, setSure] = useState(false);
   const t = props.task;
   const carried = carriedCount(t, entriesByTask(snap.entries).get(t.id), props.today);
-  if (!carryHintDue(t, carried)) return null;
+  if (!carryHintDue(t, carried) || store.giftLocked(t.id)) return null;
   const note = (e: Event) => (e.currentTarget as HTMLElement).closest('.note');
   return (
     <div class="carry-hint" role="note">
@@ -260,6 +260,8 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
   // (in a day the box is right there)
   const finishable = task.doneAt == null && !props.target.day;
   const openToday = isOpenToday(task, today, entriesByTask(snap.entries));
+  // in a package that runs: no beach chair, no deleting for two hours
+  const locked = task.doneAt == null && store.giftLocked(task.id);
   const finish = (day: DayKey) => {
     store.doneOn(task.id, day);
     props.close();
@@ -345,7 +347,9 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
           ) : (
             <button type="button" class="note-bang" onClick={() => store.addEntry(task.id, today)} title="in den heutigen Tag schreiben (wie hineinziehen)">→ in heute</button>
           )}
-          <button
+          {locked ? (
+            <span class="note-bang gift-lock" title="steckte im Päckchen: zwei Stunden bleibt sie, wo sie ist">🎁 aus dem Päckchen</span>
+          ) : <button
             type="button"
             class={`note-bang park ${task.parked ? 'on' : ''}`}
             onClick={() => { store.park([task.id], !task.parked); if (!task.parked) props.close(); }}
@@ -353,7 +357,7 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
           >
             <BeachChairIcon size={18} />
             {task.parked ? 'zurück in die Liste' : 'in den Strandkorb'}
-          </button>
+          </button>}
         </div>
       )}
       {task.parked && <p class="note-hint park-hint">Macht gerade Pause im Strandkorb.{task.deadline ? ' Ihre Deadline gilt trotzdem.' : ''}</p>}
@@ -423,7 +427,7 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
           // (in a day, its box does this)
           <button type="button" class="note-btn" onClick={() => store.setDone(task.id, false)}>wieder offen</button>
         )}
-        <button
+        {!locked && <button
           type="button"
           class={`note-btn danger ${confirmDelete ? 'sure' : ''}`}
           onClick={() => {
@@ -432,7 +436,7 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
             store.deleteTask(task.id);
             props.close();
           }}
-        >{confirmDelete ? 'wirklich löschen?' : 'löschen'}</button>
+        >{confirmDelete ? 'wirklich löschen?' : 'löschen'}</button>}
         <button
           type="button"
           class="note-btn icon-btn share-open"

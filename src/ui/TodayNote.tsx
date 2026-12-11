@@ -1,9 +1,8 @@
-// A post-it stuck on today: a few tasks that might fit today (tapped, written in),
+// A post-it stuck on today: one task that might fit today (tapped, written in; or off to the beach chair),
 // and what has waited too long on someone (chase it today, let it wait on, or it
 // is back). Nothing is written into the day by itself; put away, it is gone until
 // tomorrow (on this device).
 
-import { addDays, mondayOf } from '../lib/dates';
 import { entriesByTask, morningSuggestions, rested, waitingTooLong } from '../lib/logic';
 import { store } from '../store/store';
 import { device, useNow, useObservable, useStore } from './state';
@@ -15,10 +14,8 @@ export function TodayNote(props: { today: string }) {
   const now = useNow();
   const dev = useObservable(device);
   if (dev.todayNoteClosed === props.today) return null;
-  // what the look back on last week chose to come first
-  const focus = store.review(addDays(mondayOf(props.today), -7))?.focus ?? [];
   // one task only, and once it is taken, no next one that day: one thing, not a list
-  const ideas = dev.todayIdeaTaken === props.today ? [] : morningSuggestions(snap, props.today, 1, entriesByTask(snap.entries), focus);
+  const ideas = dev.todayIdeaTaken === props.today ? [] : morningSuggestions(snap, props.today, 1, entriesByTask(snap.entries));
   const chase = waitingTooLong(snap, Math.max(now, Date.now())).slice(0, 3);
   const back = rested(snap, props.today, Math.max(now, Date.now()));
   if (!ideas.length && !chase.length && !back) return null;
@@ -37,6 +34,9 @@ export function TodayNote(props: { today: string }) {
                   <span class="tp-text">{task.text}</span>
                 </button>
                 <small class="tp-why">{why}</small>
+                <span class="tp-acts">
+                  <button type="button" class="chip" onClick={() => { store.park([task.id], true); close(); }} title="raus aus der Liste, ohne Scham">⛱ in den Strandkorb</button>
+                </span>
               </li>
             ))}
           </ul>

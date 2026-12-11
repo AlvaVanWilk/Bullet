@@ -187,13 +187,28 @@ Bedienung und Einrichtung: `README.md`.
   `pending.nudgedAt`) trägt die Lasche einen kleinen roten Punkt und ruckt einmal, „seit …“ wird rot,
   und der Zettel „für heute“ fragt.
 - Zettel „für heute“ (`src/ui/TodayNote.tsx`, `morningSuggestions`): ein Post-it mit Klebestreifen auf
-  heute (Handy: unter dem Tagesnamen). „vielleicht heute?“: genau eine Aufgabe (die erste aus: Vorrang
-  der Woche, Deadline in den nächsten 4 Tagen, gestern liegen geblieben, nächster Schritt eines Projekts,
-  wichtig, am längsten in der Liste; nie was schon in heute steht, wartet, abgegeben ist oder im Strandkorb
-  liegt), mit kleinem Grund darunter; antippen schreibt sie in heute, danach kommt an dem Tag keine
-  weitere (`todayIdeaTaken`, auf dem Gerät). Mehr wäre demotivierend. „nachhaken?“: was zu lange bei jemandem liegt – „heute nachhaken“
+  heute (Handy: unter dem Tagesnamen). „vielleicht heute?“: genau eine Aufgabe, die, die am längsten
+  herumliegt oder schon am häufigsten mitgenommen wurde (Tage in der Liste + 7 × mitgenommen); keine
+  bald fällige Deadline als Grund, nichts selbst Festgelegtes; nie was schon in heute steht, wartet,
+  abgegeben ist oder im Strandkorb liegt. Kleiner Grund darunter („liegt seit 5 Wochen herum“, „schon 4×
+  angegangen“). Antippen schreibt sie in heute, danach kommt an dem Tag keine weitere (`todayIdeaTaken`,
+  auf dem Gerät). „⛱ in den Strandkorb“ schickt sie dorthin und legt den Zettel weg (wichtig ist, dass
+  Aufgaben wegkommen). Mehr wäre demotivierend. „nachhaken?“: was zu lange bei jemandem liegt – „heute nachhaken“
   (in heute, fragt eine Woche nicht mehr), „noch warten“, „ist zurück“ (wartet nicht mehr). × legt den
   Zettel bis morgen weg (auf diesem Gerät). Nichts kommt von selbst in den Tag.
+- Überraschungspäckchen (`gift`, `src/lib/gifts.ts`, `src/ui/Gift.tsx`, `src/ui/Specials.tsx`,
+  `src/styles/specials.css`): Ab und zu (gewürfelt aus dem Tag, etwa einmal pro Woche, nie an zwei Tagen
+  kurz hintereinander, ab einer eigenen Stunde des Tages bis 21 Uhr, keine festen Abstände – die Nutzerin will
+  es nicht wissen) rappelt auf heute ein gezeichnetes Päckchen. Antippen → Zettel: „auspacken“ oder „heute
+  nicht“. Darin steckt eine Aufgabe, die lange herumliegt (ohne offene Unteraufgaben); ausgepackt steht sie in
+  heute (mit kleiner Schleife), daneben „noch 1:42 Std.“. Zwei Stunden lang lässt sie sich nicht in den
+  Strandkorb schicken und nicht löschen (`giftLocked`, auch im Store). In der Zeit erledigt → für einen Tag
+  (24 h) ein großes Special: das Journal verwandelt sich (mindestens fünf verschiedene, der Reihe nach erst
+  die noch nicht erlebten; im Winter zuerst das winterliche). Einmal pro Gerät ein Auftritt
+  (`specialIntro`), ein kleines ✦ unten rechts schaltet es auf diesem Gerät aus und wieder an
+  (`specialOff`). Verpasst → still vorbei. NICHT VERRATEN: Was die Specials sind und wie sie aussehen, steht
+  nur im Code; der Nutzerin nichts davon erzählen oder zeigen (keine Bilder, keine Beschreibung, auch im
+  README nicht). Weitere Specials gern dazu, gleich groß und überraschend.
 - Teilen (im Post-it das Teilen-Zeichen rechts neben „löschen“, ohne Text; dasselbe Zeichen im Zettel
   eines Bereichs, eines Projekts, einer Kategorie, rechts im Kopf jeder „Wartet“-Box, und am Tag: den
   Tagesnamen antippen → kleiner Zettel „teilen“): ganze Listen (`ShareWhat`: Aufgabe, Bereich, Projekt mit
@@ -255,8 +270,7 @@ Bedienung und Einrichtung: `README.md`.
   unter dem letzten Tag eine Fineliner-Box „Rückschau · KW n“: geschafft (bis 10, „und noch n mehr“),
   vorangekommene Projekte mit Bild, mitgewandert (offen an ≥ 2 Tagen der Woche), die Frage der Woche
   (wechselt reihum, `REVIEW_QUESTIONS`, mal zum Nachdenken, mal zum Planen; die gestellte bleibt mit
-  der Antwort gespeichert) mit Schreiblinien, „Vorrang nächste Woche“ (bis zu drei Aufgaben antippen;
-  stehen in der Woche darauf zuerst auf dem Zettel „für heute“) und „Was sonst noch zur Woche?“. Ein
+  der Antwort gespeichert) mit Schreiblinien und „Was sonst noch zur Woche?“. Ein
   Datensatz pro Woche (id aus dem Montag). Keine Zahlen zum Hochzählen.
 - Tage als „6 DIENSTAG“ (oder „DIENSTAG 6“) in Kapitälchen; Hervorhebung wählbar
   (grauer Marker, Marker in Wochenfarbe, gerader Strich, Striche links/rechts, Rahmen).

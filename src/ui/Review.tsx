@@ -36,14 +36,7 @@ export function WeekReview(props: { monday: DayKey; today: DayKey }) {
   const question = review?.question || reviewQuestion(props.monday);
   const answer = useSaved(review?.answer ?? '', (v) => store.updateReview(props.monday, { answer: v, question }));
   const note = useSaved(review?.note ?? '', (v) => store.updateReview(props.monday, { note: v }));
-  const focus = review?.focus ?? [];
   const shownDone = look.done.slice(0, 10);
-  const toggle = (id: string) => store.updateReview(props.monday, {
-    focus: focus.includes(id) ? focus.filter((x) => x !== id) : focus.length >= 3 ? focus : [...focus, id],
-  });
-  // the choices: what was chosen (even if no candidate any more), then the candidates
-  const chosen = focus.map((id) => store.task(id)).filter((t): t is NonNullable<typeof t> => !!t && t.doneAt == null);
-  const choices = [...chosen, ...look.candidates.filter((t) => !focus.includes(t.id))].slice(0, 9);
   const rows = (v: string) => Math.min(8, Math.max(2, v.split('\n').length + 1));
 
   return (
@@ -88,16 +81,6 @@ export function WeekReview(props: { monday: DayKey; today: DayKey }) {
                 onBlur={answer.flush}
               />
             </label>
-            <div class="review-label">Vorrang nächste Woche <small>(bis zu drei)</small></div>
-            <div class="review-focus">
-              {choices.map((t) => (
-                <button key={t.id} type="button" class={`chip ${focus.includes(t.id) ? 'on' : ''}`} aria-pressed={focus.includes(t.id)} onClick={() => toggle(t.id)}>
-                  {t.text}
-                </button>
-              ))}
-              {!choices.length && <p class="review-quiet">Gerade steht nichts Offenes an.</p>}
-            </div>
-            {focus.length > 0 && <p class="review-hint">Steht nächste Woche jeden Morgen zuerst auf dem Zettel „für heute“.</p>}
             <label class="review-question">
               <span class="review-ask">Was sonst noch zur Woche?</span>
               <textarea
