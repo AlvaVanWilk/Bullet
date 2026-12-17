@@ -52,6 +52,13 @@ body {
     var(--cloth);
 }
 #app { height: 100%; }
+/* The page keeps the full height of the screen while the keyboard is up: iPadOS
+   shrinks a home-screen web app for its keyboard and, when a hardware keyboard
+   takes over (only the small bar at the bottom), sometimes never gives the height
+   back. The days make room for the keyboard themselves (WeekView roomBelow). */
+@supports (height: 100lvh) {
+  html, body { height: 100lvh; }
+}
 .svg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }

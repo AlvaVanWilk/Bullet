@@ -35,6 +35,18 @@ import { currentDay } from './ui/state';
 
 applyKnownCover();
 
+// The window itself never scrolls (only the pages inside it do). iPadOS sometimes
+// pushes it up to show a line being written and leaves it there once the keyboard
+// is gone: put it back.
+function settleWindow() {
+  if (scrollX || scrollY) scrollTo(0, 0);
+}
+addEventListener('focusout', () => setTimeout(settleWindow, 60));
+window.visualViewport?.addEventListener('resize', () => {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) settleWindow();
+});
+
 async function start() {
   await store.load();
   // only while developing (vite dev): a handle for checking things by hand in the browser
