@@ -49,7 +49,8 @@
   box-decoration-break: clone;
   padding: 0 0.18em;
   margin: 0 -0.18em;
-  border-radius: 0.25em 0.45em 0.3em 0.5em;
+  /* square-ish ends, like a chisel tip */
+  border-radius: 0.06em 0.12em 0.05em 0.1em;
 }
 .tt-strike {
   position: absolute;

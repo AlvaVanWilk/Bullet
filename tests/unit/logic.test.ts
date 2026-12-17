@@ -533,8 +533,8 @@ describe('for today', () => {
     const s = snap(tasks, [...carried, entry('e2', 'in', today)]);
     const got = morningSuggestions(s, today, 3);
     expect(got.map((g) => g.task.id)).toEqual(['carried', 'old', 'soon']);
-    expect(got[0].why).toBe('schon 4× angegangen');
-    expect(got[1].why).toBe('liegt seit 4 Wochen herum');
+    expect(got[0].why).toBe('an 4 Tagen im Tag');
+    expect(got[1].why).toBe('seit 4 Wochen in der Liste');
   });
   it('asks about something given away after ten days, and a week after it was asked', () => {
     const day = 86400000;

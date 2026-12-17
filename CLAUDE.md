@@ -190,8 +190,8 @@ Bedienung und Einrichtung: `README.md`.
   heute (Handy: unter dem Tagesnamen). „vielleicht heute?“: genau eine Aufgabe, die, die am längsten
   herumliegt oder schon am häufigsten mitgenommen wurde (Tage in der Liste + 7 × mitgenommen); keine
   bald fällige Deadline als Grund, nichts selbst Festgelegtes; nie was schon in heute steht, wartet,
-  abgegeben ist oder im Strandkorb liegt. Kleiner Grund darunter („liegt seit 5 Wochen herum“, „schon 4×
-  angegangen“). Antippen schreibt sie in heute, danach kommt an dem Tag keine weitere (`todayIdeaTaken`,
+  abgegeben ist oder im Strandkorb liegt. Kleiner Grund darunter, nur sachlich, nie wertend (kein „schon“ o. Ä.):
+  „seit 5 Wochen in der Liste“, „an 4 Tagen im Tag“. Antippen schreibt sie in heute, danach kommt an dem Tag keine weitere (`todayIdeaTaken`,
   auf dem Gerät). „⛱ in den Strandkorb“ schickt sie dorthin und legt den Zettel weg (wichtig ist, dass
   Aufgaben wegkommen). Mehr wäre demotivierend. „nachhaken?“: was zu lange bei jemandem liegt – „heute nachhaken“
   (in heute, fragt eine Woche nicht mehr), „noch warten“, „ist zurück“ (wartet nicht mehr). × legt den
@@ -227,7 +227,7 @@ Bedienung und Einrichtung: `README.md`.
   (zweimal tippen), fertig (auch Esc). Die smarte Haushaltsaufgabe ist nicht wählbar.
 - Oft mitgenommen (`carriedCount`, `carryHintDue` in logic.ts): Stand eine offene Aufgabe an 5 vergangenen
   Tagen im Tag, ohne dort erledigt zu werden (Deadlines, die von selbst wandern, zählen nicht), fragt ihr
-  Post-it oben leise: „Schon n× mitgenommen. Vielleicht kleiner machen, abgeben – oder ist sie gar nicht
+  Post-it oben leise: „n× mitgenommen. Vielleicht kleiner machen, abgeben – oder ist sie gar nicht
   mehr nötig?“ mit „in Teile zerlegen“ (öffnet die Zeile für Unteraufgaben), „abgeben“ (wartet auf …),
   „nicht mehr nötig“ (zweimal: löschen) und „passt so“ (`task.carryOk`; fragt erst 5 Tage später wieder).
   Nicht bei wartenden und nicht bei der Haushaltsaufgabe.

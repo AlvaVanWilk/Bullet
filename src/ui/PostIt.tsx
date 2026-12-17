@@ -85,7 +85,7 @@ function CarryHint(props: { task: Task; today: DayKey; close: () => void }) {
   const note = (e: Event) => (e.currentTarget as HTMLElement).closest('.note');
   return (
     <div class="carry-hint" role="note">
-      <p>Schon {carried}× mitgenommen. Vielleicht kleiner machen, abgeben – oder ist sie gar nicht mehr nötig?</p>
+      <p>{carried}× mitgenommen. Vielleicht kleiner machen, abgeben – oder ist sie gar nicht mehr nötig?</p>
       <div class="chips">
         <button
           type="button"

@@ -526,10 +526,11 @@ export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = 
 }
 
 function lyingWhy(age: number, carried: number): string {
-  if (carried >= 2) return `schon ${carried}× angegangen`;
-  if (age >= 14) return `liegt seit ${Math.floor(age / 7)} Wochen herum`;
-  if (age >= 2) return `liegt seit ${age} Tagen herum`;
-  return 'wartet in der Liste';
+  // plain facts only, nothing that could read as a judgement
+  if (carried >= 2) return `an ${carried} Tagen im Tag`;
+  if (age >= 14) return `seit ${Math.floor(age / 7)} Wochen in der Liste`;
+  if (age >= 2) return `seit ${age} Tagen in der Liste`;
+  return 'aus der Liste';
 }
 
 // --- looking back on a week ------------------------------------------------------------------
