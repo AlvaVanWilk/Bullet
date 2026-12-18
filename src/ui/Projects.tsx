@@ -5,6 +5,7 @@
 // the big icon, notes, all its tasks, and "Projekt abschließen". Name, icon
 // and colour are chosen on a note.
 
+import { RushControl } from './Rush';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { categoryColor, projectInk } from '../lib/colors';
@@ -175,6 +176,7 @@ export function ProjectCard(props: { id: string; close: () => void }) {
           onClick={() => { props.close(); ui.set({ view: { kind: 'project', id: p.id } }); }}
         >Seite ›</button>
       </header>
+      <RushControl project={p} today={today} />
       {p.doneAt == null && open.length > 0 && (
         <section class="pslip-next">
           <h4 class="pslip-label">nächster Schritt</h4>
@@ -261,6 +263,7 @@ export function ProjectList() {
                 onClick={() => ui.set({ view: current ? { kind: 'week' } : { kind: 'project', id: p.id } })}
               >
                 {p.name}
+                {p.rush && p.doneAt == null && <span class="rush-mark" title="Endspurt"> ⚡</span>}
               </button>
               {p.doneAt == null && total > done && <span class="cat-count">{total - done}</span>}
               {/* nothing left to do in it: it can be finished right here */}
@@ -345,6 +348,7 @@ export function ProjectView(props: { id: string; page?: 'ideas' }) {
             <NameDecor seed={p.id} ink={projectInk(p.color)} done={shownDone} />
           </h1>
           {total > 0 && <span class="proj-progress">{done} von {total} erledigt</span>}
+          {props.page !== 'ideas' && <RushControl project={p} today={today} />}
         </div>
         {props.page !== 'ideas' && <PickButton class="in-head" />}
         <button type="button" class="ghost-btn close-x" aria-label="Zur Woche" onClick={() => ui.set({ view: { kind: 'week' } })}>✕</button>

@@ -231,6 +231,19 @@ Bedienung und Einrichtung: `README.md`.
   mehr nötig?“ mit „in Teile zerlegen“ (öffnet die Zeile für Unteraufgaben), „abgeben“ (wartet auf …),
   „nicht mehr nötig“ (zweimal: löschen) und „passt so“ (`task.carryOk`; fragt erst 5 Tage später wieder).
   Nicht bei wartenden und nicht bei der Haushaltsaufgabe.
+- Endspurt (`project.rush`: bis wann, seit wann; `task.rank`; `src/lib/rush.ts`, `src/ui/Rush.tsx`): für kleine
+  Projekte, die plötzlich kurz viel Arbeit brauchen (vor Weihnachten). Nicht alles in heute ziehen (überfordert,
+  dort gibt es keine Reihenfolge), sondern: auf der Projektseite (und im Projekt-Zettel) „⚡ Endspurt“ → 3 Tage,
+  1 Woche, 2 Wochen oder „bis“ Datum; dort auch „ändern“/„beenden“; in der Lasche „Projekte“ ein ⚡ am Namen.
+  Unter heute (unter der gestrichelten Linie) eine Fineliner-Box pro Endspurt, leicht in der Projektfarbe getönt,
+  Titel „Endspurt · Name“ mit Bild (antippen → Projektseite): „jetzt“ genau eine Aufgabe (etwas größer), „danach“
+  zwei, dann nur „und n weitere“ (antippen zeigt alle, „nur die nächsten“). Kästchen → erledigt und abgehakt in
+  heute geschrieben (`doneOn`), kurz durchgestrichen, die nächste rückt nach. Reihenfolge: von Hand (↑ einen Platz
+  vor, ⤒ ganz nach vorn, nur in der langen Ansicht), sonst wichtig zuerst, dann Deadline, dann wie geschrieben;
+  Unteraufgaben stehen direkt vor ihrer Aufgabe. „noch etwas dazu …“ in der Box: ans Ende, mit „!“ nach vorn.
+  Wartende stehen unten („wartet: …“), Strandkorb und wartende Folgeaufgaben nicht. Unten „bis Mi 23.12. · noch
+  n Tage“; ist die Zeit um und noch etwas offen: „3 Tage mehr“ oder „Endspurt beenden“; alles erledigt: „Alles
+  erledigt.“ und „Endspurt beenden“. Nichts kommt von selbst in den Tag.
 - Strandkorb (`task.parked`, `src/ui/Parked.tsx`): ein Parkplatz ohne Scham für Aufgaben, die schon lange
   in der Liste stehen und drücken. „⛱ in den Strandkorb“ im Post-it (auch im Hinweis „oft mitgenommen“ und
   in der Mehrfachauswahl) → raus aus Masterliste, Kategorien, Projektseiten, Vorschlägen und Zettel „für

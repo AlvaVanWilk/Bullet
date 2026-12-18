@@ -15,6 +15,7 @@ import {
 } from '../lib/model';
 import { choreDayId, choreDayView, choreTickId, dayBudget, dueChores, planChores, shareOf, urgency } from '../lib/chores';
 import { doneInTime, giftLocked, nextSpecial } from '../lib/gifts';
+import { rankForNew, rushQueue } from '../lib/rush';
 import { STORAGE_PREFIX } from '../stage';
 import { isNewer } from './merge';
 
@@ -636,6 +637,34 @@ export class Store {
     this.put({ ...project, doneAt: done ? this.now() : null });
     if (done) this.grant(reachedOnProject(this.today()));
     this.changed(true);
+  }
+
+  /** A final spurt till a day (none: over). The order of its tasks is kept for a next one. */
+  setRush(id: string, until: DayKey | null) {
+    const project = this.project(id);
+    if (!project) return;
+    const rush = until ? { until, since: project.rush?.since ?? this.now() } : null;
+    this.put({ ...project, rush });
+    this.changed(true);
+  }
+
+  /** New places in the queue of a spurt. */
+  rankTasks(ranks: { id: string; rank: number }[]) {
+    for (const { id, rank } of ranks) {
+      const task = this.task(id);
+      if (task && task.rank !== rank) this.put({ ...task, rank });
+    }
+    if (ranks.length) this.changed(true);
+  }
+
+  /** A task written into a spurt: at the end of its queue, with "!" at the front. */
+  addRushTask(projectId: string, text: string): Task | null {
+    const task = this.addTask(text, null, { projectId });
+    if (!task) return null;
+    const { tops } = rushQueue(this.snapshot(), projectId);
+    const rank = rankForNew(tops.filter((t) => t.id !== task.id), task.important);
+    if (rank != null) this.updateTask(task.id, { rank });
+    return this.task(task.id) ?? null;
   }
 
   // --- the household ---------------------------------------------------------------------

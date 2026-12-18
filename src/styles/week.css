@@ -846,3 +846,80 @@ body.is-dragging .proj-loose.empty { display: block; border: 1.5px dashed color-
 .sets-line { gap: 4px; }
 .sets-line .sets-n { min-width: 3.4em; }
 .sets-enough { margin: 0 0 6px; font-size: calc(var(--hand-size, 21px) * 0.76); color: #3f7a36; }
+
+/* --- a final spurt ("Endspurt"): a box under today per project in one (ui/Rush.tsx) --- */
+.rush-boxes { margin: calc(var(--grid) * 0.6) 0 var(--grid); display: flex; flex-direction: column; gap: calc(var(--grid) * 0.6); }
+.rush-box { padding: 20px 16px 10px; }
+.rush-box::before {
+  /* the paper inside, tinted a little in the colour of the project */
+  content: ''; position: absolute; inset: 5px; border-radius: 3px; pointer-events: none;
+  background: color-mix(in srgb, var(--proj) 10%, transparent);
+}
+.rush-title { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; font-variant-caps: small-caps; letter-spacing: 0.05em; }
+.rush-list { position: relative; }
+.rush-row { display: flex; align-items: center; gap: 8px; min-height: var(--grid); line-height: var(--grid); }
+.rush-row > .cb { flex: none; }
+.rush-label {
+  flex: none; width: 3.4em; text-align: right; font-variant-caps: small-caps; letter-spacing: 0.06em;
+  font-size: calc(var(--hand-size, 21px) * 0.7); color: var(--ink-soft);
+}
+.rush-row.now .rush-label { color: var(--proj); }
+.rush-row.now .rush-text { font-size: calc(var(--hand-size, 21px) * 1.08); }
+.rush-row:not(.now) .rush-text { color: var(--ink-soft); }
+.rush-row.part .rush-label { width: 3.4em; }
+.rush-row.part { padding-left: 0.9em; }
+.rush-text { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+.rush-of { font-size: calc(var(--hand-size, 21px) * 0.72); color: var(--ink-faint, #9a9aa0); }
+.rush-move { flex: none; display: inline-flex; gap: 2px; }
+.rush-btn {
+  width: 30px; height: 30px; border-radius: 50%; color: var(--ink-soft);
+  font-size: calc(var(--hand-size, 21px) * 0.8); line-height: 1;
+}
+.rush-btn:active { transform: scale(0.88); }
+.rush-row.gone { animation: rush-gone 1.6s var(--ease-paper) forwards; }
+.rush-row.gone .rush-text { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--ink-soft); }
+@keyframes rush-gone { 0%, 55% { opacity: 1; max-height: 40px; } 100% { opacity: 0; max-height: 0; } }
+.rush-more {
+  display: block; margin-left: 4.2em; color: var(--ink-soft);
+  font-size: calc(var(--hand-size, 21px) * 0.78); line-height: var(--grid);
+}
+.rush-empty { margin: 0 0 0 4.2em; line-height: var(--grid); color: var(--ink-soft); }
+.rush-box .new-line { margin-left: 3.2em; }
+.rush-box .new-line input { background: transparent; }
+.rush-foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-left: 4.2em;
+  font-size: calc(var(--hand-size, 21px) * 0.74); color: var(--ink-soft); line-height: var(--grid);
+}
+.rush-wait { cursor: pointer; }
+.rush-left.over { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rush-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; min-height: 30px; border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--proj, var(--ink)) 45%, transparent);
+  font-size: calc(var(--hand-size, 21px) * 0.74); color: var(--ink);
+  background: color-mix(in srgb, var(--proj, var(--ink)) 8%, transparent);
+}
+.rush-chip.quiet { border-color: transparent; background: none; color: var(--ink-soft); }
+.rush-chip:active { transform: scale(0.94); }
+.rush-date input { font: inherit; font-size: inherit; border: 0; background: transparent; color: inherit; padding: 0; max-width: 9.5em; }
+
+/* on the project page (and its slip): begin, move on or end a spurt */
+.rush-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; font-size: calc(var(--hand-size, 21px) * 0.78); }
+.rush-control { --proj: var(--proj-ink, var(--proj, var(--ink))); }
+.rush-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.rush-start { color: var(--ink-soft); padding: 2px 0; }
+.rush-start:active { transform: scale(0.94); }
+.rush-ask, .rush-on { color: var(--ink); }
+.rush-on { font-variant-caps: small-caps; letter-spacing: 0.04em; }
+.pslip-inner > .rush-control { position: relative; padding: 0 14px 4px; }
+.rush-mark { font-size: 0.8em; }
+/* a task over more lines: its lines close together, the box at the first one */
+.rush-row { align-items: flex-start; }
+.rush-row > .rush-label, .rush-row > .rush-move { line-height: var(--grid); }
+.rush-row > .cb { align-self: flex-start; }
+.rush-text { line-height: 1.25; padding: calc((var(--grid) - 1.25em) / 2) 0; }
+@media (max-width: 760px) {
+  .rush-box { padding: 18px 8px 8px; }
+  .rush-label { width: 2.9em; font-size: calc(var(--hand-size, 21px) * 0.6); }
+  .rush-more, .rush-empty, .rush-foot { margin-left: 3.4em; }
+  .rush-box .new-line { margin-left: 2.6em; }
+}

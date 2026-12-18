@@ -19,6 +19,7 @@ import { GRID } from './baseline';
 import { DayHeading } from './DayHeading';
 import { TodayNote } from './TodayNote';
 import { GiftSpot } from './Gift';
+import { RushBoxes } from './Rush';
 import { reviewShows, WeekReview } from './Review';
 import { beyondContent, DecoLayer, onDecoMenu, onDecoPress } from './Deco';
 import { clickSuppressed, startDrag } from './drag';
@@ -363,6 +364,7 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
         <ChoreExtraRows day={props.day} today={props.today} />
       </ul>
       {isToday && <TodayLine day={props.day} />}
+      {isToday && <RushBoxes today={props.day} />}
       <DecoLayer anchor={`day|${props.day}`} />
     </section>
   );

@@ -72,6 +72,8 @@ export interface Task extends Base {
    * done): opened again, the task takes it back. `at` is the task's doneAt.
    */
   byParent?: { at: number; was: 'done' | 'pending' } | null;
+  /** Its place in the queue of its project's final spurt (smaller first; none: after those with one). */
+  rank?: number | null;
   /** A task that does something by itself: "haushalt" plans the chores of the day it is written into. */
   smart?: 'haushalt';
 }
@@ -128,6 +130,11 @@ export interface Project extends Base {
   doneAt?: number | null;
   /** The category it belongs to: it stands on that category's page, its new tasks take it on. */
   categoryId?: string | null;
+  /**
+   * A final spurt ("Endspurt"): a short time of intense work on it, till a day. Meanwhile its
+   * tasks stand one after the other in a box under today (see lib/rush.ts).
+   */
+  rush?: { until: DayKey; since: number } | null;
 }
 
 /** A part of a project (e.g. one area of an app): a box of its own on the project page. */
