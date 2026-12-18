@@ -923,3 +923,14 @@ body.is-dragging .proj-loose.empty { display: block; border: 1.5px dashed color-
   .rush-more, .rush-empty, .rush-foot { margin-left: 3.4em; }
   .rush-box .new-line { margin-left: 2.6em; }
 }
+
+/* a festive project (icon of a special occasion): its golden star, from the start, and glints that twinkle */
+.pd-gold-star { top: 6px; left: 14px; transform: rotate(-12deg); }
+.pd-gold path { mix-blend-mode: normal; }
+.pd-glint { animation: pd-twinkle 2.6s ease-in-out infinite alternate; transform-box: view-box; }
+@keyframes pd-twinkle {
+  0%, 40% { opacity: 0.25; transform: scale(0.6); }
+  70% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 0.85; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .pd-glint { animation: none; } }

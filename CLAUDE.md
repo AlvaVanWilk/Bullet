@@ -70,6 +70,13 @@ Bedienung und Einrichtung: `README.md`.
   gezeichnet (Pencil/Finger, `project.drawing`), abstrakte Kritzeleien
   (`scripts/doodles.mjs`) oder Dinge (Lucide), erzeugt mit `scripts/project-icons.mjs`.
   Farbe frei aus dem Farbkreis (Ton, Grauanteil) mit Helligkeitsregler (`#rrggbb`).
+  In der Bildauswahl eine Gruppe „Besonderes“ (vor „Dinge“; Tannenbaum „Weihnachten“, Zuckerstange,
+  Glocke; `group: 'besonderes'`, `festiveIcon`): gewählt nimmt das Projekt ein gedecktes Weihnachtsrot an
+  (`FESTIVE_RED`, nur beim Wechsel von einem anderen Bild; danach frei änderbar), und die Projektseite wird
+  weihnachtlich: Nachbartöne Tannengrün und Altgold statt aus dem Farbkreis, von Anfang an ein goldener
+  Stern mit funkelnden Glanzpunkten am Klecks, und statt der Kritzeleien wachsen Weihnachtsmotive
+  (Kugelgirlande, rot-weißes Tape, Tannenzweig mit Kugel, Stechpalme, Schneeflocken, Goldglitzer,
+  Goldstern, Zuckerstange) nach denselben Stufen.
   Projektseite: Titel in Kapitälchen; Bild groß und schräg auf einem Klecks (Klecksform
   mit Spritzern, ohne Umrandung) in seiner Farbe, Fortschritt,
   Notizen, Aufgaben (eine Schreibzeile „+ Aufgabe …“ oben, in der Projektfarbe getönt),

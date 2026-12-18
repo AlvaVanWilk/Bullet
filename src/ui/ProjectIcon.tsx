@@ -61,7 +61,13 @@ export function ProjectIcon(props: {
 }
 
 /** The things among the icons: what a category can wear on its blot. */
-export const SYMBOLS: IconShape[] = ICON_SHAPES.filter((s) => s.group === 'dinge');
+export const SYMBOLS: IconShape[] = ICON_SHAPES.filter((s) => s.group === 'dinge' || s.group === 'besonderes');
+
+/** An icon of a special occasion: the project page dresses up for it (colours and drawings). */
+export const festiveIcon = (icon: string | null | undefined) => ICON_SHAPES.some((s) => s.key === icon && s.group === 'besonderes');
+
+/** The colour a project takes on when it gets a festive icon: a muted Christmas red. */
+export const FESTIVE_RED = '#9a3b3b';
 const fineCache = new Map<string, string[]>();
 
 /**

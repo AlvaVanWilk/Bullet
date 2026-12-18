@@ -15,8 +15,16 @@ const gen = rough.generator();
 
 type Drawable = ReturnType<typeof gen.path>;
 
-/** The colour of a project and two neighbouring shades, as muted as itself. */
-export function shades(ink: string): [string, string, string] {
+/** The colours of Christmas, muted: fir green and old gold beside the red of the project. */
+export const FIR = '#4c6b4e';
+export const GOLD = '#b48a36';
+
+/**
+ * The colour of a project and two neighbouring shades, as muted as itself. A festive
+ * project (an icon of a special occasion) takes fir green and gold instead.
+ */
+export function shades(ink: string, festive = false): [string, string, string] {
+  if (festive) return [ink, FIR, GOLD];
   const { h, s, v } = hexToHsv(ink);
   return [
     ink,
@@ -29,8 +37,8 @@ export function shades(ink: string): [string, string, string] {
 export const DECOR_AT = { shades2: 8, shades3: 20 };
 
 /** The marker of the area boxes: the colour of the project, and its shades in turn once they are there. */
-export function boxInk(ink: string, done: number, index: number): string {
-  const all = shades(ink);
+export function boxInk(ink: string, done: number, index: number, festive = false): string {
+  const all = shades(ink, festive);
   const n = done >= DECOR_AT.shades3 ? 3 : done >= DECOR_AT.shades2 ? 2 : 1;
   return all[index % n];
 }
@@ -76,15 +84,17 @@ export interface BlotLayer {
  * is done. It spreads to the left and downwards, never under the name beside it:
  * its right edge stays where it was, and so do the drops.
  */
-export function blotLayers(seed: string, ink: string, done: number): BlotLayer[] {
+export function blotLayers(seed: string, ink: string, done: number, festive = false): BlotLayer[] {
   const g = growth(done);
-  const [a, b, c] = shades(ink);
+  const [a, b, c] = shades(ink, festive);
   const k = 1 + 0.6 * g;
   const cx = 100 - 40 * k;
   const cy = 50 + 4 * (k - 1);
   const layers: BlotLayer[] = [];
-  if (done >= DECOR_AT.shades2) layers.push({ d: blob(`${seed}|b`, cx + 6 * k, cy + 13 * k, 27 * k, 19 * k), color: b, alpha: 0.24 });
-  if (done >= DECOR_AT.shades3) layers.push({ d: blob(`${seed}|c`, cx - 20 * k, cy - 6 * k, 22 * k, 20 * k), color: c, alpha: 0.24 });
+  // (on a festive page the green and the gold stay lighter, so they do not muddy the red)
+  const side = festive ? 0.15 : 0.24;
+  if (done >= DECOR_AT.shades2) layers.push({ d: blob(`${seed}|b`, cx + 6 * k, cy + 13 * k, 27 * k, 19 * k), color: b, alpha: side });
+  if (done >= DECOR_AT.shades3) layers.push({ d: blob(`${seed}|c`, cx - 20 * k, cy - 6 * k, 22 * k, 20 * k), color: c, alpha: side });
   layers.push({ d: blob(seed, cx, cy, 40 * k, 34 * k), color: a, alpha: 0.18 });
   // drops: a few at first, more as it grows, further out, in all the shades there
   // are; none towards the name
@@ -324,6 +334,208 @@ function Dots(props: { colors: Colors; seed: number }) {
   );
 }
 
+// --- Christmas: drawn for a festive project ------------------------------------------
+
+/** A five-pointed star filled with old gold, with glints around it that twinkle now and then. */
+function GoldStar(props: { seed: number; size?: number }) {
+  const z = props.size ?? 34;
+  const s = props.seed;
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 ? 6.4 : 15;
+    pts.push([20 + Math.cos(a) * r, 21 + Math.sin(a) * r]);
+  }
+  const glints: [number, number, number][] = [[4, 8, 2.6], [36, 6, 2.2], [37, 33, 2.8], [5, 34, 1.9], [21, 2, 1.6]];
+  return (
+    <svg width={z} height={z} viewBox="0 0 40 40" aria-hidden="true" class="pd-gold">
+      <Ink drawn={[gen.polygon(pts, { roughness: 0.55, bowing: 0.4, seed: s, fill: 'x', fillStyle: 'solid' })]} color={GOLD} width={1.3} fillAlpha={0.55} />
+      {glints.map(([x, y, r], i) => (
+        <g key={i} class="pd-glint" style={{ animationDelay: `${((s + i * 7) % 23) / 10}s`, transformOrigin: `${x}px ${y}px` }}>
+          <Ink drawn={[star(x, y, r, s + 5 + i)]} color={GOLD} width={1} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** Two spiky holly leaves with red berries. */
+function Holly(props: { colors: Colors; seed: number; size?: number }) {
+  const s = props.seed;
+  const z = props.size ?? 64;
+  const leaf = (cx: number, cy: number, ang: number, seed: number) => {
+    const len = 24;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      const w = Math.sin(t * Math.PI) * 8 + (i % 2 ? 3 : 0);
+      pts.push([t * len, -w]);
+    }
+    for (let i = 8; i >= 0; i--) {
+      const t = i / 8;
+      const w = Math.sin(t * Math.PI) * 8 + (i % 2 ? 3 : 0);
+      pts.push([t * len, w]);
+    }
+    const c = Math.cos(ang);
+    const sn = Math.sin(ang);
+    return gen.polygon(pts.map(([x, y]) => [cx + x * c - y * sn, cy + x * sn + y * c] as [number, number]), { roughness: 0.5, seed, fill: 'x', fillStyle: 'solid' });
+  };
+  return (
+    <svg width={z} height={z * 0.8} viewBox="0 0 64 52" aria-hidden="true">
+      <Ink drawn={[leaf(30, 30, Math.PI * 1.08, s), leaf(34, 30, -0.12, s + 1)]} color={props.colors[1]} width={1.2} fillAlpha={0.4} />
+      <Ink drawn={[0, 1, 2].map((i) => gen.circle(28 + i * 5, 24 + (i % 2) * 6, 7, { roughness: 0.4, seed: s + 3 + i, fill: 'x', fillStyle: 'solid' }))} color={props.colors[0]} width={1.1} fillAlpha={0.7} />
+    </svg>
+  );
+}
+
+/** A bauble: round, with a cap and a little shine. */
+function bauble(x: number, y: number, r: number, seed: number) {
+  return [
+    gen.circle(x, y, r * 2, { roughness: 0.45, seed, fill: 'x', fillStyle: 'solid' }),
+    gen.rectangle(x - r * 0.35, y - r - 3, r * 0.7, 3.5, { roughness: 0.3, seed: seed + 1 }),
+  ];
+}
+
+/** A fir branch with needles, a bauble hanging from it. */
+function FirBranch(props: { colors: Colors; seed: number; flip?: boolean }) {
+  const s = props.seed;
+  const stem: [number, number][] = Array.from({ length: 9 }, (_, i) => [6 + i * 11, 18 + Math.sin(i / 2.4) * 5]);
+  const needles: Drawable[] = [];
+  stem.slice(1).forEach(([x, y], i) => {
+    for (const side of [-1, 1]) {
+      needles.push(gen.line(x, y, x - 7, y + side * 9, { roughness: 0.5, seed: s + i * 2 + (side > 0 ? 1 : 0) }));
+    }
+  });
+  const [bx, by] = stem[5];
+  return (
+    <svg width="104" height="70" viewBox="0 0 104 70" aria-hidden="true" style={props.flip ? { transform: 'scaleX(-1)' } : undefined}>
+      <Ink drawn={[gen.curve(stem, { roughness: 0.5, seed: s }), ...needles]} color={props.colors[1]} width={1.3} />
+      <Ink drawn={[gen.line(bx, by + 4, bx + 1, by + 22, { roughness: 0.3, seed: s + 40 })]} color={GOLD} width={0.9} />
+      <Ink drawn={bauble(bx + 1, by + 33, 9, s + 41)} color={props.colors[0]} width={1.2} fillAlpha={0.5} />
+      <path d={`M${bx - 4} ${by + 29} q2 -4 6 -4`} stroke="#fffaf2" stroke-width={1.6} fill="none" stroke-linecap="round" opacity={0.8} />
+    </svg>
+  );
+}
+
+/** A string across the top edge with baubles hanging from it, red, green and gold in turn. */
+function Garland(props: { colors: Colors; seed: number; count: number }) {
+  const s = props.seed;
+  const n = props.count;
+  const w = n * 34 + 16;
+  const P = (t: number): [number, number] => [8 + (w - 16) * t, 5 + 22 * t * (1 - t)];
+  const line = gen.curve(Array.from({ length: 13 }, (_, i) => P(i / 12)), { roughness: 0.5, seed: s });
+  return (
+    <svg width={w} height="56" viewBox={`0 0 ${w} 56`} aria-hidden="true">
+      <Ink drawn={[line]} color={GOLD} width={1.1} />
+      {Array.from({ length: n }, (_, i) => {
+        const [x, y] = P((i + 0.5) / n);
+        const drop = 6 + ((i * 7 + s) % 3) * 5;
+        const r = 6 + ((i + s) % 2) * 1.5;
+        return (
+          <g key={i}>
+            <Ink drawn={[gen.line(x, y, x, y + drop, { roughness: 0.2, seed: s + i })]} color={GOLD} width={0.8} />
+            <Ink drawn={bauble(x, y + drop + r + 3, r, s + 10 + i)} color={props.colors[i % 3]} width={1.1} fillAlpha={0.5} />
+            <path d={`M${x - r * 0.5} ${y + drop + r + 1} q1.5 -3 4.5 -3.4`} stroke="#fffaf2" stroke-width={1.3} fill="none" stroke-linecap="round" opacity={0.8} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** A candy cane: a hook with red stripes on white. */
+function CandyCane(props: { color: string; seed: number }) {
+  const s = props.seed;
+  const path = 'M24 76 L24 24 C24 10 44 10 44 24 L44 30';
+  const stripes = Array.from({ length: 7 }, (_, i) => {
+    const y = 70 - i * 8;
+    return gen.line(20, y + 3, 28, y - 3, { roughness: 0.4, seed: s + i });
+  });
+  return (
+    <svg width="64" height="84" viewBox="0 0 64 84" aria-hidden="true">
+      <path d={path} stroke="#fffaf2" stroke-width={9} fill="none" stroke-linecap="round" />
+      <Ink drawn={[gen.path(path, { roughness: 0.5, seed: s })]} color={props.color} width={1.1} />
+      <Ink drawn={stripes} color={props.color} width={3} />
+      <Ink drawn={[gen.line(26, 15, 33, 11, { roughness: 0.3, seed: s + 9 }), gen.line(38, 14, 44, 20, { roughness: 0.3, seed: s + 10 })]} color={props.color} width={3} />
+    </svg>
+  );
+}
+
+/** A few snowflakes, in a cold grey-blue. */
+function Snowflakes(props: { seed: number }) {
+  const s = props.seed;
+  const flake = (x: number, y: number, r: number, seed: number) => Array.from({ length: 3 }, (_, i) => {
+    const a = (i / 3) * Math.PI + 0.3;
+    return gen.line(x - Math.cos(a) * r, y - Math.sin(a) * r, x + Math.cos(a) * r, y + Math.sin(a) * r, { roughness: 0.4, seed: seed + i });
+  });
+  return (
+    <svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true">
+      <Ink drawn={[...flake(16, 20, 9, s), ...flake(40, 10, 5.5, s + 5), ...flake(42, 33, 4, s + 9)]} color="#7b8ea3" width={1.2} />
+    </svg>
+  );
+}
+
+/** Golden glitter: tiny stars and dots that twinkle. */
+function Glitter(props: { seed: number }) {
+  const rnd = random(`${props.seed}|glitter`);
+  return (
+    <svg width="60" height="42" viewBox="0 0 60 42" aria-hidden="true" class="pd-gold">
+      {Array.from({ length: 6 }, (_, i) => {
+        const x = 6 + rnd() * 48;
+        const y = 6 + rnd() * 30;
+        const r = 1.8 + rnd() * 3.2;
+        return (
+          <g key={i} class="pd-glint" style={{ animationDelay: `${(i * 0.37).toFixed(2)}s`, transformOrigin: `${x.toFixed(1)}px ${y.toFixed(1)}px` }}>
+            {i % 2 ? <circle cx={x} cy={y} r={r * 0.45} fill={GOLD} fill-opacity={0.7} /> : <Ink drawn={[star(x, y, r, props.seed + i)]} color={GOLD} width={1} />}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+type Choose = (options: { kind: string; laid: Omit<Laid, 'place' | 'at'> }[]) => Omit<Laid, 'place' | 'at'>;
+
+/** What a festive project gets at a place: Christmas instead of the doodles. */
+function festivePiece(place: Place, choose: Choose, r: { seed: string; s: number; rnd: () => number; tilt: (max: number) => string; pick: <T>(xs: T[]) => T }): Omit<Laid, 'place' | 'at'> {
+  const { seed, s, rnd, tilt, pick } = r;
+  switch (place) {
+    case 'top':
+      return choose([
+        { kind: 'garland', laid: { draw: (c) => <Garland colors={c} seed={s + 11} count={5 + Math.floor(rnd() * 3)} />, style: { top: '-2px', left: `${200 + Math.floor(rnd() * 80)}px` } } },
+        { kind: 'candy-tape', laid: { draw: (c) => <Washi color={c[0]} seed={`${seed}|wt`} pattern="stripes" w={130} h={30} />, style: { top: '0', right: `${150 + Math.floor(rnd() * 120)}px`, transform: `rotate(${tilt(6)})` } } },
+      ]);
+    case 'right':
+      return choose([
+        { kind: 'fir', laid: { draw: (c) => <FirBranch colors={c} seed={s + 21} />, style: { top: '30px', right: '120px', transform: `rotate(${(6 + rnd() * 10).toFixed(1)}deg)` } } },
+        { kind: 'holly', laid: { draw: (c) => <Holly colors={c} seed={s + 22} />, style: { top: '30px', right: '130px', transform: `rotate(${tilt(16)})` } } },
+      ]);
+    case 'small':
+      return choose([
+        { kind: 'snow', laid: { draw: () => <Snowflakes seed={s + 31} />, style: { top: '86px', right: '250px' } } },
+        { kind: 'glitter', laid: { draw: () => <Glitter seed={s + 32} />, style: { top: '84px', right: '254px' } } },
+      ]);
+    case 'name':
+      return choose([
+        { kind: 'gold', laid: { draw: () => <GoldStar seed={s + 41} size={30} /> } },
+        { kind: 'holly', laid: { draw: (c) => <Holly colors={c} seed={s + 42} size={46} /> } },
+      ]);
+    case 'marker':
+      return { draw: () => null, mark: pick(['marker', 'wavy', 'double'] as const) };
+    case 'endLeft':
+      return choose([
+        { kind: 'fir', laid: { draw: (c) => <FirBranch colors={c} seed={s + 51} />, style: { top: '30px', left: '40px', transform: `rotate(${tilt(10)})` } } },
+        { kind: 'candy-tape', laid: { draw: (c) => <Washi color={c[0]} seed={`${seed}|we`} pattern="stripes" w={140} h={32} />, style: { top: '40px', left: '-14px', transform: `rotate(${(-30 + rnd() * 14).toFixed(1)}deg)` } } },
+      ]);
+    case 'endRight':
+      return choose([
+        { kind: 'cane', laid: { draw: (c) => <CandyCane color={c[0]} seed={s + 61} />, style: { top: '20px', right: '60px', transform: `rotate(${(14 + rnd() * 14).toFixed(1)}deg)` } } },
+        { kind: 'glitter', laid: { draw: () => <GoldStar seed={s + 62} size={52} />, style: { top: '34px', right: '56px' } } },
+        { kind: 'holly', laid: { draw: (c) => <Holly colors={c} seed={s + 63} />, style: { top: '36px', right: '56px', transform: `rotate(${tilt(20)})` } } },
+      ]);
+  }
+}
+
 // --- what goes where, for one project -------------------------------------------------
 
 /** The places on a project's page; each gets one motif, they fill one after the other. */
@@ -345,8 +557,8 @@ interface Laid {
 const planCache = new Map<string, Laid[]>();
 
 /** The project's own way of filling its page: motifs, where they lie, and in which order. */
-function plan(seed: string): Laid[] {
-  const cached = planCache.get(seed);
+function plan(seed: string, festive = false): Laid[] {
+  const cached = planCache.get(`${seed}|${festive}`);
   if (cached) return cached;
   const rnd = random(`${seed}|plan`);
   const pick = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
@@ -374,6 +586,7 @@ function plan(seed: string): Laid[] {
     const pattern = pick(['stripes', 'dots', 'grid'] as const);
     const tapeWidth = 110 + Math.floor(rnd() * 50);
     const flags = 6 + Math.floor(rnd() * 4);
+    if (festive) return { place, at, ...festivePiece(place, choose, { seed, s, rnd, tilt, pick }) };
     switch (place) {
       case 'top':
         return { place, at, ...choose([
@@ -419,7 +632,7 @@ function plan(seed: string): Laid[] {
         ]) };
     }
   });
-  planCache.set(seed, laid);
+  planCache.set(`${seed}|${festive}`, laid);
   return laid;
 }
 
@@ -427,27 +640,30 @@ function Piece(props: { laid: Laid; colors: Colors }) {
   return <div class="pd-piece" style={props.laid.style}>{props.laid.draw(props.colors)}</div>;
 }
 
-const shown = (seed: string, done: number, places: Place[]) => plan(seed).filter((l) => done >= l.at && places.includes(l.place));
+const shown = (seed: string, done: number, places: Place[], festive = false) =>
+  plan(seed, festive).filter((l) => done >= l.at && places.includes(l.place));
 
 /** What lies on the head of a project's page besides its writing, for so many tasks done. */
-export function ProjectDecor(props: { seed: string; ink: string; done: number }) {
-  const colors = shades(props.ink);
+export function ProjectDecor(props: { seed: string; ink: string; done: number; festive?: boolean }) {
+  const colors = shades(props.ink, props.festive);
   return (
     <div class="proj-decor" aria-hidden="true">
-      {shown(props.seed, props.done, ['top', 'right', 'small']).map((l) => <Piece key={l.place} laid={l} colors={colors} />)}
+      {/* a festive page has its golden star from the start */}
+      {props.festive && <div class="pd-piece pd-gold-star"><GoldStar seed={seedOf(props.seed)} size={58} /></div>}
+      {shown(props.seed, props.done, ['top', 'right', 'small'], props.festive).map((l) => <Piece key={l.place} laid={l} colors={colors} />)}
     </div>
   );
 }
 
 /** Right after the name of the project, once it is there. */
-export function NameDecor(props: { seed: string; ink: string; done: number }) {
-  const l = shown(props.seed, props.done, ['name'])[0];
-  return l ? <span class="pd-name">{l.draw(shades(props.ink))}</span> : null;
+export function NameDecor(props: { seed: string; ink: string; done: number; festive?: boolean }) {
+  const l = shown(props.seed, props.done, ['name'], props.festive)[0];
+  return l ? <span class="pd-name">{l.draw(shades(props.ink, props.festive))}</span> : null;
 }
 
 /** How the name is underlined, once it is: with a marker, a wavy line, or twice. */
-export function nameMark(seed: string, done: number): string {
-  const l = shown(seed, done, ['marker'])[0];
+export function nameMark(seed: string, done: number, festive = false): string {
+  const l = shown(seed, done, ['marker'], festive)[0];
   return l?.mark ? `mark-${l.mark}` : '';
 }
 
@@ -455,10 +671,10 @@ export function nameMark(seed: string, done: number): string {
  * What lies at the end of a project's page, below everything written on it
  * (so it never covers a task).
  */
-export function ProjectDecorEnd(props: { seed: string; ink: string; done: number }) {
-  const pieces = shown(props.seed, props.done, ['endLeft', 'endRight']);
+export function ProjectDecorEnd(props: { seed: string; ink: string; done: number; festive?: boolean }) {
+  const pieces = shown(props.seed, props.done, ['endLeft', 'endRight'], props.festive);
   if (!pieces.length) return null;
-  const colors = shades(props.ink);
+  const colors = shades(props.ink, props.festive);
   return (
     <div class="proj-decor-end" aria-hidden="true">
       {pieces.map((l) => <Piece key={l.place} laid={l} colors={colors} />)}

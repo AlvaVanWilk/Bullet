@@ -25,7 +25,7 @@ import { playPaperSlide } from './sound';
 import { ColorWheel } from './ColorWheel';
 import { DrawPad } from './DrawPad';
 import { blotLayers, boxInk, nameMark, NameDecor, ProjectDecor, ProjectDecorEnd, shades } from './ProjectDecor';
-import { ICONS, OWN, ProjectIcon } from './ProjectIcon';
+import { FESTIVE_RED, festiveIcon, ICONS, OWN, ProjectIcon } from './ProjectIcon';
 import { ui, useNow, useStore, useToday, useUi } from './state';
 import { AddLine } from './Suggest';
 import { ShareButton } from './Share';
@@ -317,6 +317,8 @@ export function ProjectView(props: { id: string; page?: 'ideas' }) {
   const shownDone = import.meta.env.DEV || location.port === '4173'
     ? Number(new URLSearchParams(location.search).get('erledigt') ?? done)
     : done;
+  // an icon of a special occasion: the page in its colours and drawings
+  const festive = festiveIcon(p.icon);
   const list = { project: p, next: nextStep(snap, p.id), today, index: entriesByTask(snap.entries), follow: followUps(snap), folds };
   // the tasks in no area (dropped here, a task leaves its area); with areas and
   // none of these, it shows only while a task is carried
@@ -328,8 +330,8 @@ export function ProjectView(props: { id: string; page?: 'ideas' }) {
   );
 
   return (
-    <div class="projview" style={{ '--proj-ink': projectInk(p.color), '--proj-mark': shades(projectInk(p.color))[1] }}>
-      <ProjectDecor seed={p.id} ink={projectInk(p.color)} done={shownDone} />
+    <div class="projview" style={{ '--proj-ink': projectInk(p.color), '--proj-mark': shades(projectInk(p.color), festive)[1] }}>
+      <ProjectDecor seed={p.id} ink={projectInk(p.color)} done={shownDone} festive={festive} />
       <header class="proj-head">
         <button
           type="button"
@@ -338,14 +340,14 @@ export function ProjectView(props: { id: string; page?: 'ideas' }) {
           onClick={(e) => ui.set({ postIt: { kind: 'projectEdit', id: p.id, rect: rectOf(e.currentTarget) } })}
         >
           <svg class="proj-blob" viewBox="0 0 120 100" aria-hidden="true">
-            {blotLayers(p.id, projectInk(p.color), shownDone).map((l, i) => <path key={i} d={l.d} style={{ fill: l.color, fillOpacity: l.alpha }} />)}
+            {blotLayers(p.id, projectInk(p.color), shownDone, festive).map((l, i) => <path key={i} d={l.d} style={{ fill: l.color, fillOpacity: l.alpha }} />)}
           </svg>
           <ProjectIcon project={p} size={76} class="big tilted" />
         </button>
         <div class="proj-head-text">
-          <h1 class={`proj-title ${p.doneAt != null ? 'finished' : ''} ${nameMark(p.id, shownDone)}`}>
+          <h1 class={`proj-title ${p.doneAt != null ? 'finished' : ''} ${nameMark(p.id, shownDone, festive)}`}>
             <span>{p.name}</span>
-            <NameDecor seed={p.id} ink={projectInk(p.color)} done={shownDone} />
+            <NameDecor seed={p.id} ink={projectInk(p.color)} done={shownDone} festive={festive} />
           </h1>
           {total > 0 && <span class="proj-progress">{done} von {total} erledigt</span>}
           {props.page !== 'ideas' && <RushControl project={p} today={today} />}
@@ -388,7 +390,7 @@ export function ProjectView(props: { id: string; page?: 'ideas' }) {
         <div class="proj-foot">
           <FinishButton project={p} />
         </div>
-        <ProjectDecorEnd seed={p.id} ink={projectInk(p.color)} done={shownDone} />
+        <ProjectDecorEnd seed={p.id} ink={projectInk(p.color)} done={shownDone} festive={festive} />
       </div>
       )}
       {/* the corner of the page: turned, the other page of the project (tasks, or the idea sheet) */}
@@ -582,7 +584,7 @@ function AreaGrid(props: { list: ListProps; areas: Area[]; now: number; done: nu
             key={a.id}
             class={`area-box ${drag?.id === a.id ? 'lifted' : ''} ${store.isFresh(a.id) ? 'box-in' : ''}`}
             // the bigger the project, the more of its shades its boxes take in turn
-            style={{ '--proj-ink': boxInk(projectInk(p.color), props.done, props.areas.indexOf(a)) }}
+            style={{ '--proj-ink': boxInk(projectInk(p.color), props.done, props.areas.indexOf(a), festiveIcon(p.icon)) }}
             data-area-id={a.id}
             data-drop="area"
             data-area={a.id}
@@ -749,7 +751,8 @@ export function ProjectEditNote(props: { id: string; close: () => void }) {
       aria-label={label}
       title={label}
       class={`icon-opt ${p.icon === key ? 'on' : ''}`}
-      onClick={() => store.updateProject(p.id, { icon: key })}
+      // a festive icon dresses the page up: in Christmas colours, unless it wears them already
+      onClick={() => store.updateProject(p.id, festiveIcon(key) && !festiveIcon(p.icon) ? { icon: key, color: FESTIVE_RED } : { icon: key })}
     >
       <ProjectIcon project={{ ...p, icon: key }} />
     </button>
@@ -785,6 +788,10 @@ export function ProjectEditNote(props: { id: string; close: () => void }) {
           </button>
           {p.drawing?.length ? option(OWN, 'mein Bild') : null}
           {ICONS.filter((i) => i.group === 'abstrakt').map((i) => option(i.key, i.label))}
+        </div>
+        <div class="icon-group">Besonderes</div>
+        <div class="icon-grid">
+          {ICONS.filter((i) => i.group === 'besonderes').map((i) => option(i.key, i.label))}
         </div>
         <div class="icon-group">Dinge</div>
         <div class="icon-grid">

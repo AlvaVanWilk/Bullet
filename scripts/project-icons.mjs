@@ -35,13 +35,20 @@ const ICONS = [
   ['sailboat', 'segeln', 'Segeln'], ['tree-palm', 'urlaub', 'Urlaub'],
   ['sprout', 'garten', 'Garten'], ['flower-2', 'blume', 'Blume'], ['tree-deciduous', 'baum', 'Baum'],
   ['sun', 'sommer', 'Sommer'], ['snowflake', 'winter', 'Winter'],
-  ['tree-pine', 'weihnachten', 'Weihnachten'], ['candy-cane', 'zuckerstange', 'Zuckerstange'], ['bell', 'glocke', 'Glocke'],
   ['dumbbell', 'sport', 'Sport'], ['heart-pulse', 'gesundheit', 'Gesundheit'], ['stethoscope', 'arzt', 'Arzt'],
   ['pill', 'medizin', 'Medizin'], ['apple', 'obst', 'Obst'], ['carrot', 'gemuese', 'Gemüse'],
   ['chef-hat', 'kochen', 'Kochen'], ['utensils', 'essen', 'Essen'], ['coffee', 'kaffee', 'Kaffee'], ['wine', 'wein', 'Wein'],
   ['shopping-cart', 'einkauf', 'Einkauf'], ['shirt', 'kleidung', 'Kleidung'],
   ['star', 'stern', 'Stern'], ['rocket', 'start', 'Start'], ['lightbulb', 'idee', 'Idee'], ['flag', 'ziel', 'Ziel'],
   ['trophy', 'erfolg', 'Erfolg'], ['puzzle', 'puzzle', 'Puzzle'], ['sparkles', 'glanz', 'Glanz'],
+];
+
+/**
+ * Special occasions, in a group of their own: chosen, the project page takes on the
+ * colours and drawings of the occasion (see ui/ProjectDecor.tsx, `festive`).
+ */
+const SPECIAL = [
+  ['tree-pine', 'weihnachten', 'Weihnachten'], ['candy-cane', 'zuckerstange', 'Zuckerstange'], ['bell', 'glocke', 'Glocke'],
 ];
 
 const num = Number;
@@ -75,10 +82,12 @@ for (const [key, label, raw, fill] of DOODLES) {
   const paths = raw.map((d) => svgpath(d).unarc().round(2).toString());
   lines.push(`  { key: '${key}', label: '${label}', group: 'abstrakt', paths: ${JSON.stringify(paths)}${fill ? `, fill: ${JSON.stringify(fill)}` : ''} },`);
 }
-for (const [name, key, label] of ICONS) {
-  const { default: nodes } = await import(path.join(iconDir, `${name}.mjs`));
-  const paths = nodes.map(([tag, a]) => svgpath(toPath(tag, a)).unarc().round(2).toString());
-  lines.push(`  { key: '${key}', label: '${label}', group: 'dinge', paths: ${JSON.stringify(paths)} },`);
+for (const [list, group] of [[ICONS, 'dinge'], [SPECIAL, 'besonderes']]) {
+  for (const [name, key, label] of list) {
+    const { default: nodes } = await import(path.join(iconDir, `${name}.mjs`));
+    const paths = nodes.map(([tag, a]) => svgpath(toPath(tag, a)).unarc().round(2).toString());
+    lines.push(`  { key: '${key}', label: '${label}', group: '${group}', paths: ${JSON.stringify(paths)} },`);
+  }
 }
 const keys = lines.map((l) => l.match(/key: '([^']+)'/)[1]);
 const twice = keys.filter((k, i) => keys.indexOf(k) !== i);
@@ -92,8 +101,8 @@ ${license.split('\n').map((l) => `// ${l}`.trimEnd()).join('\n')}
 export interface IconShape {
   key: string;
   label: string;
-  /** abstract doodles first, then things */
-  group: 'abstrakt' | 'dinge';
+  /** abstract doodles first, then things, then special occasions (their page dresses up for them) */
+  group: 'abstrakt' | 'dinge' | 'besonderes';
   paths: string[];
   /** paths filled with hatching */
   fill?: number[];
