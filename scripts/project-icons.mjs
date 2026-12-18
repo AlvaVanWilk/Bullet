@@ -35,6 +35,7 @@ const ICONS = [
   ['sailboat', 'segeln', 'Segeln'], ['tree-palm', 'urlaub', 'Urlaub'],
   ['sprout', 'garten', 'Garten'], ['flower-2', 'blume', 'Blume'], ['tree-deciduous', 'baum', 'Baum'],
   ['sun', 'sommer', 'Sommer'], ['snowflake', 'winter', 'Winter'],
+  ['tree-pine', 'weihnachten', 'Weihnachten'], ['candy-cane', 'zuckerstange', 'Zuckerstange'], ['bell', 'glocke', 'Glocke'],
   ['dumbbell', 'sport', 'Sport'], ['heart-pulse', 'gesundheit', 'Gesundheit'], ['stethoscope', 'arzt', 'Arzt'],
   ['pill', 'medizin', 'Medizin'], ['apple', 'obst', 'Obst'], ['carrot', 'gemuese', 'Gemüse'],
   ['chef-hat', 'kochen', 'Kochen'], ['utensils', 'essen', 'Essen'], ['coffee', 'kaffee', 'Kaffee'], ['wine', 'wein', 'Wein'],
