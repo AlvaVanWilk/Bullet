@@ -5,12 +5,12 @@
 
 export function readBang(text: string): { text: string; important: boolean } {
   const t = text.trim();
-  const cleaned = t
+  const without = t
     .replace(/^[!！]+\s*/u, '')
     .replace(/\s*[!！]+$/u, '')
-    .replace(/(^|\s)[!！]+(?=\s|$)/gu, '$1')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  const important = cleaned !== t && cleaned.length > 0;
+    .replace(/(^|\s)[!！]+(?=\s|$)/gu, '$1');
+  const cleaned = without.replace(/\s{2,}/g, ' ').trim();
+  // only a mark taken off counts (two spaces in a row are no "!")
+  const important = without !== t && cleaned.length > 0;
   return { text: important ? cleaned : t, important };
 }

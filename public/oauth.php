@@ -9,6 +9,11 @@
 //
 // The ticket step exists because on the iPad the sign-in at Google runs in a
 // small browser of its own that does not share cookies with the home-screen app.
+//
+//   oauth.php?start=1&app=<proof>   the same for the native app (iPhone, iPad): the
+//                       way back leads into it (bullet-app://anmeldung?ticket=…), and
+//                       the ticket is worth something only together with the secret
+//                       of which <proof> is the SHA-256.
 
 declare(strict_types=1);
 
@@ -16,21 +21,31 @@ require __DIR__ . '/lib/bullet.php';
 
 header('Cache-Control: no-store');
 
+/** What the native app asked with (see above); empty: the page is signing in. */
+$native = '';
+
 function backToApp(array $params = []): void
 {
+    global $native;
     $query = $params ? '?' . http_build_query($params) : '';
-    header('Location: ' . appUrl() . $query, true, 302);
+    header('Location: ' . ($native !== '' ? 'bullet-app://anmeldung' : appUrl()) . $query, true, 302);
     exit;
 }
 
+function nativeProof($value): string
+{
+    return is_string($value) && preg_match('/^[a-f0-9]{64}$/', $value) ? $value : '';
+}
+
 try {
+    $native = nativeProof($_GET['app'] ?? '');
     if (!googleConfigured()) {
         backToApp(['anmeldung' => 'nicht-eingerichtet']);
     }
 
     if (isset($_GET['start'])) {
         $state = bin2hex(random_bytes(16));
-        rememberOnce('state', $state, STATE_SECONDS);
+        rememberOnce('state', $state, STATE_SECONDS, $native !== '' ? ['native' => $native] : []);
         $params = [
             'client_id' => setting('google_client_id'),
             'redirect_uri' => redirectUri(),
@@ -50,13 +65,15 @@ try {
         exit;
     }
 
+    // who asked is kept with the state, not taken from the address
+    $begun = takeOnce('state', (string) ($_GET['state'] ?? ''));
+    $native = nativeProof($begun['native'] ?? '');
     if (isset($_GET['error'])) {
         backToApp(['anmeldung' => 'abgebrochen']);
     }
 
     $code = (string) ($_GET['code'] ?? '');
-    $state = (string) ($_GET['state'] ?? '');
-    if ($code === '' || takeOnce('state', $state) === null) {
+    if ($code === '' || $begun === null) {
         backToApp(['anmeldung' => 'fehler-sitzung']);
     }
 
@@ -102,7 +119,7 @@ try {
 
     // The app picks this up wherever it opens, and gets its own session for it.
     $ticket = bin2hex(random_bytes(24));
-    rememberOnce('ticket', $ticket, TICKET_SECONDS, ['uid' => $uid]);
+    rememberOnce('ticket', $ticket, TICKET_SECONDS, ['uid' => $uid] + ($native !== '' ? ['native' => $native] : []));
     backToApp(['ticket' => $ticket]);
 } catch (Throwable $e) {
     error_log('Bullet: ' . $e->getMessage());

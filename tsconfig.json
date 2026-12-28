@@ -14,5 +14,6 @@
     "isolatedModules": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "tests/unit"]
+  "include": ["src", "tests/unit"],
+  "exclude": ["tests/unit/apple.test.ts"]
 }

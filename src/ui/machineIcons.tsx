@@ -99,13 +99,18 @@ export const MACHINES: { key: string; label: string; d: string }[] = [
   },
 ];
 
+/** The lines of a machine; one that is not known is a weight plate. */
+export function machineLines(icon?: string | null, seed?: string) {
+  const m = MACHINES.find((x) => x.key === icon) ?? MACHINES[MACHINES.length - 1];
+  return gen.toPaths(gen.path(m.d, {
+    roughness: 0.35, bowing: 0.4, stroke: '#2b2b30', strokeWidth: 1.4, seed: seedOf(seed ?? m.key), disableMultiStroke: true,
+  }));
+}
+
 /** A machine drawn with a fine pen, in the colour of the text around it. */
 export function MachineIcon(props: { icon?: string | null; size?: number; seed?: string; class?: string }) {
-  const m = MACHINES.find((x) => x.key === props.icon) ?? MACHINES[MACHINES.length - 1];
   const z = props.size ?? 28;
-  const drawn = gen.toPaths(gen.path(m.d, {
-    roughness: 0.35, bowing: 0.4, stroke: '#2b2b30', strokeWidth: 1.4, seed: seedOf(props.seed ?? m.key), disableMultiStroke: true,
-  }));
+  const drawn = machineLines(props.icon, props.seed);
   return (
     <svg class={`machine-icon ${props.class ?? ''}`} width={z} height={z} viewBox="0 0 48 48" aria-hidden="true">
       {drawn.map((d, i) => <path key={i} d={d.d} />)}

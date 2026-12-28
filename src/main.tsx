@@ -31,6 +31,7 @@ import { STAGE } from './stage';
 import { store } from './store/store';
 import { App } from './ui/App';
 import { applyKnownCover } from './ui/cover';
+import './ui/fromApp';
 import { currentDay } from './ui/state';
 
 applyKnownCover();

@@ -60,9 +60,10 @@ export function rushQueue(s: Snapshot, projectId: string): RushQueue {
   const open = mine.filter((t) => t.doneAt == null && !t.parked && !isWaiting(t, byId));
   const waiting = open.filter((t) => !!t.pending);
   const todo = open.filter((t) => !t.pending);
+  // the part of a task lying with someone else can still be done: it stands for itself
   const openParent = (t: Task) => {
     const p = t.parentId ? byId.get(t.parentId) : undefined;
-    return !!p && !p.deleted && p.doneAt == null && p.projectId === projectId;
+    return !!p && !p.deleted && p.doneAt == null && !p.pending && p.projectId === projectId;
   };
   const tops = todo.filter((t) => !openParent(t)).sort(queueOrder);
   const queue: Task[] = [];

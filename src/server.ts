@@ -1,6 +1,7 @@
 // Talking to api.php: who is signed in, and the sync of records between
 // devices. Without a server (preview, development) the app runs on its own.
 
+import { inApp, offerToApp, tellApp } from './native';
 import { readLocal, writeLocal } from './store/local';
 import { store } from './store/store';
 
@@ -34,7 +35,7 @@ export function onServerState(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/** Called after every sync that reached the server. */
+/** Called after a sync that reached the server: whenever something moved, otherwise every now and then. */
 export function onSynced(fn: () => void): () => void {
   syncListeners.add(fn);
   return () => syncListeners.delete(fn);
@@ -92,8 +93,8 @@ async function fetchStatus(): Promise<{ app?: string; configured?: boolean; user
   }
 }
 
-/** Find out at start whether there is a server and who is signed in. */
-export async function connect(): Promise<void> {
+/** Find out at start whether there is a server and who is signed in; `fromApp`: signed in through the native app. */
+export async function connect(fromApp?: { ticket: string; secret: string }): Promise<void> {
   // The preview page (a single file without server) always runs on its own.
   if (import.meta.env.VITE_PREVIEW) {
     setState({ mode: 'local' });
@@ -102,12 +103,12 @@ export async function connect(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const reason = params.get('grund');
   const note = params.get('anmeldung') && (reason ? `${params.get('anmeldung')}:${reason}` : params.get('anmeldung'));
-  const ticket = params.get('ticket');
-  if (params.has('anmeldung') || ticket) history.replaceState(null, '', location.pathname);
+  const ticket = fromApp?.ticket ?? params.get('ticket');
+  if (params.has('anmeldung') || params.has('ticket')) history.replaceState(null, '', location.pathname);
   // Back from Google: this device fetches its own session with the one-time ticket.
   if (ticket) {
     try {
-      await api('redeem', { ticket });
+      await api('redeem', { ticket, ...(fromApp ? { secret: fromApp.secret } : {}) });
     } catch {
       /* expired or used: the status below shows the sign-in page again */
     }
@@ -122,7 +123,10 @@ export async function connect(): Promise<void> {
     }
     // Someone signed in here before: never fall back to the preview, wait for the server.
     setState(known ? { mode: 'signedIn', user: known, offline: true } : { mode: 'signedOut', configured: true, note: null, offline: true });
-    if (known) startSyncLoop();
+    if (known) {
+      void tellApp({ kind: 'signedIn' });
+      startSyncLoop();
+    }
     return;
   }
   if (status.user) {
@@ -134,6 +138,7 @@ export async function connect(): Promise<void> {
     writeLocal('user', status.user);
     void navigator.storage?.persist?.().catch(() => {});
     setState({ mode: 'signedIn', user: status.user, offline: false });
+    void tellApp({ kind: 'signedIn' });
     startSyncLoop();
     void syncNow();
   } else {
@@ -142,6 +147,11 @@ export async function connect(): Promise<void> {
 }
 
 export function signIn(hint?: string) {
+  // Google refuses to be shown inside an app: the app opens it in a browser sheet of its own
+  if (inApp) {
+    void tellApp({ kind: 'signIn', hint: hint ?? null });
+    return;
+  }
   location.href = `oauth.php?start=1${hint ? `&hint=${encodeURIComponent(hint)}` : ''}`;
 }
 
@@ -158,8 +168,19 @@ export async function signOut(): Promise<void> {
   writeLocal('user', null);
   writeLocal('owner', null);
   await store.clear();
+  void tellApp({ kind: 'signedOut' });
   setState({ mode: 'signedOut', configured: true, note: null });
 }
+
+offerToApp({
+  signIn: (ticket, secret) => connect({ ticket, secret }),
+  signInFailed: (note) => {
+    // (asked again only for the calendar: the page stays as it is)
+    if (state.mode === 'signedOut') setState({ ...state, note });
+  },
+  sync: () => void syncNow(),
+  apply: (records) => store.applyRemote(records),
+});
 
 // --- sync ----------------------------------------------------------------------
 
@@ -171,29 +192,55 @@ function startSyncLoop() {
   store.onLocalChange = () => {
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = setTimeout(() => void syncNow(), 1200);
+    if (inApp) {
+      if (handTimer) clearTimeout(handTimer);
+      handTimer = setTimeout(handOver, 250);
+    }
   };
-  // while the page is in front, what was written elsewhere (another device, Siri) comes by itself
+  // while the page is in front, what was written elsewhere (another device, the Watch, Siri) comes
+  // by itself: soon while the page is in use, now and then while it only lies there
   setInterval(() => {
-    if (document.visibilityState === 'visible') void syncNow();
-  }, POLL_MS);
+    if (document.visibilityState !== 'visible') return;
+    const quiet = Date.now() - Math.max(lastTouch, lastNews) > BUSY_MS;
+    if (Date.now() - lastSync >= (quiet ? POLL_MS : BUSY_POLL_MS) - 500) void syncNow();
+  }, BUSY_POLL_MS);
   addEventListener('online', () => void syncNow());
   addEventListener('focus', () => void syncNow());
   addEventListener('pageshow', () => void syncNow());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void syncNow();
-    else void store.saveNow();
+    else {
+      if (inApp) handOver();
+      void store.saveNow();
+    }
   });
   // Siri over the open page does not hide it: the first touch after a quiet while fetches what is new
   addEventListener('pointerdown', () => {
+    lastTouch = Date.now();
     if (Date.now() - lastSync > TOUCH_SYNC_MS) void syncNow();
   }, { capture: true, passive: true });
 }
 
-/** How often a page in front asks the server for news. */
+/** What changed here goes to the native app at once: its widgets and the Watch do not wait for the server. */
+function handOver() {
+  if (handTimer) clearTimeout(handTimer);
+  handTimer = null;
+  const changed = store.pendingChanges();
+  if (changed.length) void tellApp({ kind: 'records', json: JSON.stringify(changed) });
+}
+let handTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** How often a page in front asks the server for news … */
 const POLL_MS = 20000;
+/** … and how often while it is in use, or something just came from another device. */
+const BUSY_POLL_MS = 5000;
+const BUSY_MS = 3 * 60 * 1000;
 /** A touch fetches news if the last sync is longer ago than this. */
 const TOUCH_SYNC_MS = 5000;
 let lastSync = 0;
+let lastTold = 0;
+let lastTouch = 0;
+let lastNews = 0;
 
 /** Records sent at most in one go (the server takes up to 2000, and a few MB). */
 const SYNC_BATCH = 400;
@@ -213,12 +260,17 @@ export function syncNow(): Promise<void> {
 async function runSync(): Promise<void> {
   syncing = true;
   lastSync = Date.now();
+  let any = false;
   try {
     do {
       syncAgain = false;
       const pending = store.pendingChanges();
       const sent = pending.slice(0, SYNC_BATCH);
       const res = await api<{ seq: number; changes: never[]; rejected?: string[] }>('sync', { since: store.lastSeq, changes: sent });
+      // (the server also sends back what was just sent there: no news)
+      const mine = new Set(sent.map((r) => r.id));
+      if (res.changes.some((r: { id: string }) => !mine.has(r.id))) lastNews = Date.now();
+      any ||= sent.length > 0 || res.changes.length > 0;
       store.applyRemote(res.changes);
       // too big for the server (a very long note): it stays here, it is not sent again and again
       store.acknowledge(sent, res.seq);
@@ -226,7 +278,11 @@ async function runSync(): Promise<void> {
       if (pending.length > sent.length) syncAgain = true;
       if (state.mode === 'signedIn' && state.offline) setState({ ...state, offline: false });
     } while (syncAgain);
-    for (const fn of syncListeners) fn();
+    if (any) void tellApp({ kind: 'synced' });
+    if (any || Date.now() - lastTold >= POLL_MS - 500) {
+      lastTold = Date.now();
+      for (const fn of syncListeners) fn();
+    }
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       writeLocal('user', null);

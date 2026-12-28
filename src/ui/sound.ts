@@ -5,13 +5,14 @@
 //
 // iPad Safari only plays sound after a touch, so the first touch unlocks it.
 
+import { quiet } from '../native';
 import { store } from '../store/store';
 
 let ctx: AudioContext | null = null;
 let noise: AudioBuffer | null = null;
 
 function context(): AudioContext | null {
-  if (!store.settings.sounds) return null;
+  if (quiet || !store.settings.sounds) return null;
   try {
     if (!ctx) {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;

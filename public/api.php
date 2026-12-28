@@ -2,7 +2,8 @@
 // Bullet – the app's server. Requests are JSON with a field "action":
 //
 //   status                 -> { ok, configured, user: { email, name } | null }
-//   redeem { ticket }      -> { ok, user }  (after oauth.php: starts this device's session)
+//   redeem { ticket }      -> { ok, user }  (after oauth.php: starts this device's session;
+//                             a ticket for the native app needs its { secret }, too)
 //   token                  -> { ok, accessToken, expiresAt }  (Google calendar)
 //   sync { since, changes } -> { ok, seq, changes }
 //   logout                 -> { ok }
@@ -29,7 +30,15 @@ header('X-Content-Type-Options: nosniff');
 function reply(int $status, array $body): void
 {
     http_response_code($status);
-    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $json = (string) json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    // a whole journal is large, and packed it is a fraction of that (the web space packs only pages)
+    header('Vary: Accept-Encoding');
+    if (strlen($json) > 2000 && strpos($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '', 'gzip') !== false
+        && function_exists('gzencode') && !ini_get('zlib.output_compression')) {
+        header('Content-Encoding: gzip');
+        $json = gzencode($json, 5);
+    }
+    echo $json;
     exit;
 }
 
@@ -96,6 +105,9 @@ try {
     if ($action === 'redeem') {
         $data = takeOnce('ticket', (string) ($request['ticket'] ?? ''));
         if ($data === null || !is_string($data['uid'] ?? null) || !is_file(userFile($data['uid']))) {
+            fail(403, 'ticket');
+        }
+        if (isset($data['native']) && !hash_equals($data['native'], hash('sha256', (string) ($request['secret'] ?? '')))) {
             fail(403, 'ticket');
         }
         startSession($data['uid']);

@@ -29,6 +29,18 @@ describe('a final spurt', () => {
     expect(rushDaysLeft(s.project(p.id)!, '2026-12-23')).toBe(1);
   });
 
+  it('lets the parts of a task lying with someone else stand for themselves', () => {
+    const s = makeStore();
+    const p = s.addProject('Umzug')!;
+    const top = s.addTask('Vertrag kündigen', null, { projectId: p.id })!;
+    const part = s.addTask('Zählerstand ablesen', null, { projectId: p.id, parentId: top.id })!;
+    s.setRush(p.id, '2026-12-20');
+    s.setPending([top.id], 'Vermieterin');
+    const q = rushQueue(s.snapshot(), p.id);
+    expect(q.queue.map((t) => t.id)).toEqual([part.id]);
+    expect(q.waiting.map((t) => t.id)).toEqual([top.id]);
+  });
+
   it('keeps the order set by hand; new ones go to the end, with "!" to the front', () => {
     const s = makeStore();
     const p = s.addProject('Umzug')!;

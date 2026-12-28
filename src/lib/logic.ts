@@ -314,7 +314,7 @@ export function isEmptyProject(s: Snapshot, projectId: string): boolean {
 /** The next step of a project: its open task marked as such (not one still waiting). */
 export function nextStep(s: Snapshot, projectId: string): Task | null {
   const byId = new Map(s.tasks.filter((t) => !t.deleted).map((t) => [t.id, t]));
-  return s.tasks.filter((t) => !t.deleted && t.projectId === projectId && t.next && t.doneAt == null && !isWaiting(t, byId))
+  return s.tasks.filter((t) => !t.deleted && t.projectId === projectId && t.next && t.doneAt == null && !t.parked && !isWaiting(t, byId))
     .sort(byCreated)[0] ?? null;
 }
 
@@ -323,7 +323,8 @@ function nextStepRows(s: Snapshot, projectId: string, now: number, byId: Map<str
   const marked = s.tasks.filter((t) => !t.deleted && t.projectId === projectId && t.next && !isWaiting(t, byId)
     && isVisibleInLists(t, s.settings, now));
   const done = marked.filter((t) => t.doneAt != null).sort((a, b) => a.doneAt! - b.doneAt!);
-  const open = marked.filter((t) => t.doneAt == null).sort(byCreated).slice(0, 1);
+  // (one in the beach chair is off the list like any other task there)
+  const open = marked.filter((t) => t.doneAt == null && !t.parked).sort(byCreated).slice(0, 1);
   const doneIds = new Set(done.map((t) => t.id));
   return [
     ...done.map((t) => ({ task: t, anchor: null })),

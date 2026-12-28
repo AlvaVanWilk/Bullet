@@ -18,7 +18,10 @@ name: Prüfen und hochladen
 
 on:
   push:
+    # the native apps are built in Xcode; the web space has nothing of them
+    paths-ignore: ['apple/**']
   pull_request:
+    paths-ignore: ['apple/**']
   workflow_dispatch:
 
 permissions:

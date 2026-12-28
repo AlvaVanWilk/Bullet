@@ -1,7 +1,8 @@
 // Runs the PHP server with PHP's built-in web server and checks sign-in,
 // sync and Google tokens against a fake Google. Usage: npm run test:php
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -148,6 +149,41 @@ test('sign-in with Google hands out a one-time ticket that starts the session', 
   assert.equal(again.status, 403);
 });
 
+test('the native app gets its ticket back into the app, and only it can use it', async () => {
+  const secret = 'ein geheimnis, das nur die App kennt';
+  const proof = createHash('sha256').update(secret).digest('hex');
+  const begin = async () => {
+    const start = await new Device().get(`oauth.php?start=1&app=${proof}`);
+    return new URL(start.headers.get('location')).searchParams.get('state');
+  };
+  const back = async () => {
+    const res = await new Device().get(`oauth.php?code=good-code&state=${await begin()}`);
+    const to = new URL(res.headers.get('location'));
+    assert.equal(to.protocol, 'bullet-app:');
+    assert.equal(to.host, 'anmeldung');
+    return to.searchParams.get('ticket');
+  };
+  const app = new Device();
+  const done = await app.call({ action: 'redeem', ticket: await back(), secret });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.user.email, 'alva@example.com');
+  assert.ok(app.cookies.get('bullet_session'));
+  // someone who only caught the ticket
+  for (const wrong of [{}, { secret: '' }, { secret: proof }, { secret: ['x'] }]) {
+    const thief = new Device();
+    assert.equal((await thief.call({ action: 'redeem', ticket: await back(), ...wrong })).status, 403);
+    assert.equal(thief.cookies.get('bullet_session'), undefined);
+  }
+  // cancelled: back into the app, too
+  const no = await new Device().get(`oauth.php?error=access_denied&state=${await begin()}`);
+  assert.equal(no.headers.get('location'), 'bullet-app://anmeldung?anmeldung=abgebrochen');
+  // only a real proof leads into the app
+  const page = await new Device().get('oauth.php?start=1&app=javascript:alert(1)');
+  const state = new URL(page.headers.get('location')).searchParams.get('state');
+  const home = await new Device().get(`oauth.php?code=good-code&state=${state}&app=${proof}`);
+  assert.ok(home.headers.get('location').startsWith(`${base}?ticket=`));
+});
+
 test('a used or unknown sign-in state is refused', async () => {
   const start = await new Device().get('oauth.php?start=1');
   const state = new URL(start.headers.get('location')).searchParams.get('state');
@@ -190,6 +226,39 @@ test('devices exchange records; the newer version wins', async () => {
 
   const c = await ipad.call({ action: 'sync', since: 2, changes: [] });
   assert.deepEqual(c.body.changes.map((r) => r.text), ['Vollkornbrot']);
+});
+
+test('a device that has everything is told so at once, and hears of the next change', async () => {
+  const { body: all } = await ipad.call({ action: 'sync', since: 0, changes: [] });
+  const quiet = await ipad.call({ action: 'sync', since: all.seq, changes: [] });
+  assert.deepEqual({ seq: quiet.body.seq, changes: quiet.body.changes }, { seq: all.seq, changes: [] });
+  const records = readdirSync(join(app, 'bullet-daten/users')).filter((f) => f.endsWith('.records.json'));
+  assert.ok(records.every((f) => existsSync(join(app, 'bullet-daten/users', f.replace('.records.json', '.seq.json')))));
+  await phone.call({ action: 'sync', since: all.seq, changes: [task('leise', 'Neu vom Telefon', 5000)] });
+  const news = await ipad.call({ action: 'sync', since: all.seq, changes: [] });
+  assert.deepEqual(news.body.changes.map((r) => r.id), ['leise']);
+  assert.ok(news.body.seq > all.seq);
+  // from before there was such a file: read once in full, then kept
+  for (const f of records) rmSync(join(app, 'bullet-daten/users', f.replace('.records.json', '.seq.json')), { force: true });
+  assert.deepEqual((await ipad.call({ action: 'sync', since: news.body.seq, changes: [] })).body.changes, []);
+  assert.ok(existsSync(join(app, 'bullet-daten/users', records[0].replace('.records.json', '.seq.json'))));
+});
+
+test('a long answer comes packed, for whoever can unpack it', async () => {
+  const many = Array.from({ length: 60 }, (_, i) => task(`viele${i}`, `Aufgabe Nummer ${i}`, 6000));
+  await phone.call({ action: 'sync', since: 0, changes: many });
+  const ask = (encoding) => fetch(`${base}api.php`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Bullet': '1', 'Accept-Encoding': encoding, Cookie: `bullet_session=${phone.cookies.get('bullet_session')}` },
+    body: JSON.stringify({ action: 'sync', since: 0, changes: [] }),
+  });
+  const packed = await ask('gzip');
+  assert.equal(packed.headers.get('content-encoding'), 'gzip');
+  const plain = await ask('identity');
+  assert.equal(plain.headers.get('content-encoding'), null);
+  assert.deepEqual(await packed.json(), await plain.json());
+  // tidied up again for the tests after this one
+  await phone.call({ action: 'sync', since: 0, changes: [...many, task('leise', '', 0)].map((t) => ({ ...t, updatedAt: 7000, deleted: true })) });
 });
 
 test('hidden appointments are records like any other', async () => {

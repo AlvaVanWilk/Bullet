@@ -105,6 +105,12 @@ function recordsFile(string $uid): string
     return dataDir() . '/users/' . $uid . '.records.json';
 }
 
+/** Only the number of the last change, so that "anything new?" is answered at once. */
+function seqFile(string $uid): string
+{
+    return dataDir() . '/users/' . $uid . '.seq.json';
+}
+
 // --- addresses and cookies -------------------------------------------------------
 
 function isHttps(): bool
@@ -487,8 +493,12 @@ function jsonForCompare(array $r): string
 /** Take the changes a device sends and return everything it has not seen yet. */
 function exchangeRecords(string $uid, int $since, array $changes): array
 {
+    // most of the time a device only asks, and there is nothing new
+    if (!$changes && $since > 0 && (readJson(seqFile($uid))['seq'] ?? null) === $since) {
+        return ['seq' => $since, 'changes' => []];
+    }
     $file = recordsFile($uid);
-    return withLock($file, function () use ($file, $since, $changes) {
+    return withLock($file, function () use ($file, $uid, $since, $changes) {
         $data = readJson($file) ?? ['seq' => 0, 'records' => []];
         $records = $data['records'];
         $seq = (int) $data['seq'];
@@ -500,6 +510,10 @@ function exchangeRecords(string $uid, int $since, array $changes): array
                 $records[$r['id']] = $r;
                 $changed = true;
             }
+        }
+        if ($changed || !is_file(seqFile($uid))) {
+            // the number first: were the records to fail, a device would ask once too often, never miss anything
+            writeJson(seqFile($uid), ['seq' => $seq]);
         }
         if ($changed) {
             writeJson($file, ['seq' => $seq, 'records' => $records]);

@@ -247,13 +247,13 @@ export class Store {
     return true;
   }
 
-  /** Lies with someone else for now ("wartet auf …"), or not any more (who: null). */
   /** Into the beach chair (a break, off the lists) or back out of it. */
   park(ids: string[], on: boolean) {
     for (const id of ids) {
       const t = this.task(id);
       if (!t || t.smart || t.doneAt != null || (on && this.giftLocked(id))) continue;
-      this.put({ ...t, parked: on ? this.now() : null, parkSeen: null });
+      // having a break, it is not the next step of its project any more
+      this.put({ ...t, parked: on ? this.now() : null, parkSeen: null, ...(on && t.next ? { next: false } : {}) });
     }
     this.changed(true);
   }
@@ -274,6 +274,7 @@ export class Store {
     this.changed(true);
   }
 
+  /** Lies with someone else for now ("wartet auf …"), or not any more (who: null). */
   setPending(ids: string[], who: string | null) {
     const clean = who?.trim() ?? '';
     for (const id of ids) {

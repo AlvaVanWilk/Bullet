@@ -30,6 +30,15 @@ function paths(key: string, make: () => ReturnType<typeof gen.rectangle>) {
 
 const INK = '#2b2b30';
 
+/** The lines of a box around something, by its size. */
+export function frameLines(seed: string, w: number, h: number, marker = false) {
+  // a marker is broader and a little wilder; its two strokes overlap darker (see .marker-box)
+  const opts: Options = marker
+    ? { roughness: 1.5, bowing: 1.6, stroke: INK, strokeWidth: 3, seed: seedOf(seed) }
+    : { roughness: 0.9, bowing: 1.1, stroke: INK, strokeWidth: 1.15, seed: seedOf(seed) };
+  return paths(`${marker ? 'mbox' : 'box'}|${seed}|${w}|${h}`, () => gen.rectangle(3, 3, w - 6, h - 6, opts));
+}
+
 /** A box drawn with a fineliner (or a marker) around its content; size follows the content. */
 export function HandBox(props: {
   class?: string; seed: string; children: ComponentChildren; title?: ComponentChildren; action?: ComponentChildren; marker?: boolean;
@@ -45,13 +54,7 @@ export function HandBox(props: {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // a marker is broader and a little wilder; its two strokes overlap darker (see .marker-box)
-  const opts: Options = props.marker
-    ? { roughness: 1.5, bowing: 1.6, stroke: INK, strokeWidth: 3, seed: seedOf(props.seed) }
-    : { roughness: 0.9, bowing: 1.1, stroke: INK, strokeWidth: 1.15, seed: seedOf(props.seed) };
-  const drawn = size && size[0] > 8 && size[1] > 8
-    ? paths(`${props.marker ? 'mbox' : 'box'}|${props.seed}|${size[0]}|${size[1]}`, () => gen.rectangle(3, 3, size[0] - 6, size[1] - 6, opts))
-    : [];
+  const drawn = size && size[0] > 8 && size[1] > 8 ? frameLines(props.seed, size[0], size[1], props.marker) : [];
   return (
     <div ref={ref} class={`handbox ${props.marker ? 'marker-box' : ''} ${props.class ?? ''}`}>
       {size && (
@@ -70,16 +73,23 @@ export function HandBox(props: {
   );
 }
 
+/** The lines of a box and of what can stand in it, on 22 × 22 (the native apps draw the same: Drawings.swift). */
+export function boxLines(seed: string) {
+  const s = seedOf(seed);
+  return {
+    frame: paths(`cb|${s}`, () => gen.rectangle(3.5, 3.5, 15, 15, { roughness: 0.75, bowing: 0.6, strokeWidth: 1.4, seed: s })),
+    fill: paths(`cbf|${s}`, () =>
+      gen.rectangle(5, 5, 12, 12, { roughness: 0.9, stroke: 'none', fill: INK, fillStyle: 'zigzag', hachureGap: 2.1, fillWeight: 1.7, hachureAngle: -41, seed: s }),
+    ),
+    arrow: paths(`cba|${s}`, () => gen.linearPath([[7.5, 6.5], [14.5, 11], [7.5, 15.5]], { roughness: 0.6, strokeWidth: 1.6, seed: s })),
+    dash: paths(`cbd|${s}`, () => gen.line(0.5, 11.2, 21.5, 10.6, { roughness: 0.5, strokeWidth: 1.6, seed: s })),
+    glass: paths(`cbh|${s}`, () => gen.path(HOURGLASS, { roughness: 0.45, strokeWidth: 1.4, seed: s })),
+  };
+}
+
 /** The box in front of a task in a day. */
 export function Checkbox(props: { state: BoxState; important: boolean; seed: string; onClick?: (e: MouseEvent) => void; label: string }) {
-  const s = seedOf(props.seed);
-  const frame = paths(`cb|${s}`, () => gen.rectangle(3.5, 3.5, 15, 15, { roughness: 0.75, bowing: 0.6, strokeWidth: 1.4, seed: s }));
-  const fill = paths(`cbf|${s}`, () =>
-    gen.rectangle(5, 5, 12, 12, { roughness: 0.9, stroke: 'none', fill: INK, fillStyle: 'zigzag', hachureGap: 2.1, fillWeight: 1.7, hachureAngle: -41, seed: s }),
-  );
-  const arrow = paths(`cba|${s}`, () => gen.linearPath([[7.5, 6.5], [14.5, 11], [7.5, 15.5]], { roughness: 0.6, strokeWidth: 1.6, seed: s }));
-  const dash = paths(`cbd|${s}`, () => gen.line(0.5, 11.2, 21.5, 10.6, { roughness: 0.5, strokeWidth: 1.6, seed: s }));
-  const glass = paths(`cbh|${s}`, () => gen.path(HOURGLASS, { roughness: 0.45, strokeWidth: 1.4, seed: s }));
+  const { frame, fill, arrow, dash, glass } = boxLines(props.seed);
   const filled = props.state === 'done' || props.state === 'doneBefore';
   // ticked just now (not when shown already ticked): the box gives a little under the pen
   const was = useRef(filled);
@@ -137,13 +147,17 @@ export function PendingWho(props: { who: string }) {
   return <span class="pending-who">· {props.who}</span>;
 }
 
+export function foldLines(seed: string) {
+  const s = seedOf(seed);
+  return paths(`fold|${s}`, () => gen.polygon([[5, 3.2], [12.6, 8], [5, 12.8]], { roughness: 0.85, bowing: 0.8, strokeWidth: 1.35, seed: s }));
+}
+
 /**
  * A small triangle drawn with the fineliner: points right while what follows is
  * folded away, down while it is folded out.
  */
 export function FoldMark(props: { open: boolean; seed: string }) {
-  const s = seedOf(props.seed);
-  const tri = paths(`fold|${s}`, () => gen.polygon([[5, 3.2], [12.6, 8], [5, 12.8]], { roughness: 0.85, bowing: 0.8, strokeWidth: 1.35, seed: s }));
+  const tri = foldLines(props.seed);
   return (
     <svg class={`fold-mark ${props.open ? 'open' : ''}`} width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       {tri.map((p, i) => <path key={i} d={p.d} />)}

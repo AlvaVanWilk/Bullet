@@ -12,6 +12,10 @@ describe('an "!" written with a task', () => {
     expect(readBang('Brot')).toEqual({ text: 'Brot', important: false });
     expect(readBang('!!!').important).toBe(false);
   });
+  it('does not take two spaces in a row for an "!"', () => {
+    expect(readBang('Milch  kaufen')).toEqual({ text: 'Milch  kaufen', important: false });
+    expect(readBang('Milch  kaufen !')).toEqual({ text: 'Milch kaufen', important: true });
+  });
   it('works where tasks are written and renamed', () => {
     let t = 1000;
     const s = new Store(() => (t += 10));

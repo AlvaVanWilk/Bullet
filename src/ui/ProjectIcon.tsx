@@ -17,7 +17,8 @@ export const ICONS: IconShape[] = ICON_SHAPES;
 /** The key of an icon drawn by the person. */
 export const OWN = 'eigen';
 
-function strokes(icon: string, seed: string): string[] {
+/** The lines of an icon, wobbling by the id of the project. */
+export function strokes(icon: string, seed: string): string[] {
   const key = `${icon}|${seed}`;
   let d = cache.get(key);
   if (!d) {
