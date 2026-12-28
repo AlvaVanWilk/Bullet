@@ -6,23 +6,26 @@ import os
 import SwiftUI
 import WidgetKit
 
-struct TickIntent: SetValueIntent {
+/// (What is to become of the box goes with it: iOS does not always fill in the value of a
+/// `SetValueIntent`, and then nothing at all would happen.)
+struct TickIntent: AppIntent {
     static let title: LocalizedStringResource = "Abhaken"
     static let isDiscoverable = false
 
     @Parameter(title: "Kästchen") var box: String
     @Parameter(title: "Tag") var day: String
-    @Parameter(title: "Erledigt") var value: Bool
+    @Parameter(title: "Erledigt") var done: Bool
 
     init() {}
-    init(_ box: Box, on day: DayKey) {
+    init(_ box: Box, on day: DayKey, done: Bool) {
         self.box = box.text
         self.day = day
+        self.done = done
     }
 
     func perform() async throws -> some IntentResult {
         guard let box = Box(text: box) else { return .result() }
-        Hub.shared.tick(box, on: day, value)
+        Hub.shared.tick(box, on: day, done)
         note("written")
         let outcome = await Hub.shared.sync()
         note("synced: \(outcome)")
@@ -50,7 +53,7 @@ struct TickBox: View {
 
     var body: some View {
         if let box = Box(line) {
-            Toggle(isOn: line.isTicked, intent: TickIntent(box, on: day)) { Text(line.text) }
+            Toggle(isOn: line.isTicked, intent: TickIntent(box, on: day, done: !line.isTicked)) { Text(line.text) }
                 .toggleStyle(Style(line: line, size: size))
         } else {
             LineMark(line: line, size: size)
@@ -81,7 +84,7 @@ struct RushTickBox: View {
     var size: CGFloat
 
     var body: some View {
-        Toggle(isOn: false, intent: TickIntent(.rush(task.id), on: day)) { Text(task.text) }
+        Toggle(isOn: false, intent: TickIntent(.rush(task.id), on: day, done: true)) { Text(task.text) }
             .toggleStyle(Style(task: task, size: size))
     }
 
