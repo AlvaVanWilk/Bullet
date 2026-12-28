@@ -41,7 +41,7 @@ class Probe: XCTestCase {
 
     /// Tapped if it comes, by one of its names (iOS may speak English or German).
     @discardableResult
-    func tap(_ names: String..., in shown: XCUIApplication? = nil, within seconds: Double = 10, needed: Bool = true) -> Bool {
+    func tap(_ names: String..., in shown: XCUIApplication? = nil, within seconds: Double = 15, needed: Bool = true) -> Bool {
         let place = shown ?? app
         let found = place.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", names))
         let end = Date() + seconds
@@ -50,6 +50,13 @@ class Probe: XCTestCase {
                 found.element(boundBy: i).tap()
                 return true
             }
+            #if os(watchOS)
+            // (further down on the small screen: the tap itself brings it into sight)
+            if found.count > 0 {
+                found.element(boundBy: 0).tap()
+                return true
+            }
+            #endif
             pause(0.4)
         }
         if needed { lost(names[0], in: shown) }

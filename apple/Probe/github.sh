@@ -11,7 +11,7 @@ mkdir -p "$PICTURES"
 WHAT="${*:-ipad iphone uhr}"
 XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
 export DEVELOPER_DIR="$XCODE/Contents/Developer"
-xcodebuild -version | head -1
+xcodebuild -version | sed -n 1p
 failed=0
 
 say() { echo; echo "== $* ($(date +%H:%M:%S))"; }
@@ -97,7 +97,10 @@ if [[ " $WHAT " == *" iphone "* || " $WHAT " == *" uhr "* ]]; then
   xcrun simctl list pairs
   anew
   start "$PHONE"; xcrun simctl install "$PHONE" "$APP"
-  probe ProbePhone "$PHONE" iphone -skip-testing:ProbePhone/PhoneProbe/test9FromWatch
+  # (for the Watch alone the iPhone only signs in)
+  WHICH=-skip-testing:ProbePhone/PhoneProbe/test9FromWatch
+  [[ " $WHAT " == *" iphone "* ]] || WHICH=-only-testing:ProbePhone/PhoneProbe/test1SignIn
+  probe ProbePhone "$PHONE" iphone "$WHICH"
   said "$PHONE" Bullet
   noted "$PHONE"
 fi
