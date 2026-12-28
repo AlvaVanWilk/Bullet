@@ -13,7 +13,8 @@ fs.rmSync(run, { recursive: true, force: true });
 fs.mkdirSync(run, { recursive: true });
 fs.cpSync(path.join(root, 'dist'), app, { recursive: true });
 fs.writeFileSync(path.join(app, 'bullet-config.php'), `<?php return ['google_client_id' => 'x', 'google_client_secret' => 'y', 'test_mode' => true, 'allowed_emails' => 'alva@example.com'];`);
-const server = spawn('php', ['-S', '127.0.0.1:8793', '-t', run], { stdio: 'ignore' });
+const startServer = () => spawn('php', ['-S', '127.0.0.1:8793', '-t', run], { stdio: 'ignore' });
+let server = startServer();
 const base = 'http://127.0.0.1:8793/bullet/';
 
 /**
@@ -607,6 +608,63 @@ async function device(browser, name) {
     const still = await dayNow.locator('.dtask', { hasText: 'Baum holen' }).count();
     check('a final spurt: what is ticked stands in today as one line, folded out on a tap; there "erledigt" moves to yesterday',
       /Weihnachten\s*· 3 erledigt/.test(rushLine) && hidden === 0 && /2 erledigt/.test(after) && still === 0, { rushLine, hidden, after, still });
+
+    // without a connection: the page opens from what it stored, already at its second start, and
+    // after an update as the new version
+    const stored = (page) => page.evaluate(async () => {
+      const kept = [];
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const r of await cache.keys()) kept.push(r.url.replace(location.origin, ''));
+      }
+      return kept;
+    });
+    const until = async (page, isSo) => {
+      for (let i = 0; i < 60; i++) {
+        const kept = await stored(page);
+        if (isSo(kept)) return kept;
+        await page.waitForTimeout(250);
+      }
+      return stored(page);
+    };
+    const script = fs.readdirSync(path.join(app, 'assets')).find((f) => fs.readFileSync(path.join(app, 'index.html'), 'utf8').includes(f) && f.endsWith('.js'));
+    const train = await device(browser, 'train');
+    const first = await until(train, (kept) => kept.includes('/bullet/'));
+    check('after the very first start the page is stored with its script, styles and fonts',
+      first.includes('/bullet/') && first.includes(`/bullet/assets/${script}`) && first.some((f) => f.endsWith('.css')) && first.filter((f) => f.endsWith('.woff2')).length > 5, first.length);
+    await train.waitForTimeout(1500);
+    server.kill();
+    await train.waitForTimeout(500);
+    await train.reload();
+    await train.waitForSelector('.sheet.front .row', { timeout: 15000 });
+    check('without a server it opens all the same, with the journal', (await train.locator('.sheet.front .row', { hasText: 'Steuer' }).count()) === 1);
+
+    // a new version of the page; what an earlier helper had stored after a sign-in was an old page
+    const page2 = fs.readFileSync(path.join(app, 'index.html'), 'utf8');
+    const script2 = script.replace(/-[\w-]{8}\.js$/, '-N3uN3u01.js');
+    fs.copyFileSync(path.join(app, 'assets', script), path.join(app, 'assets', script2));
+    fs.writeFileSync(path.join(app, 'index.html'), page2.replace(script, script2).replace('<title>', '<title>Neu: '));
+    await train.evaluate(async () => {
+      const cache = await caches.open((await caches.keys())[0]);
+      await cache.put('./?anmeldung=ok', new Response('<title>alt</title>', { headers: { 'Content-Type': 'text/html' } }));
+    });
+    server = startServer();
+    await train.waitForTimeout(600);
+    await train.goto(`${base}?anmeldung=ok`);
+    await train.waitForSelector('.sheet.front .row');
+    const second = await until(train, (kept) => kept.includes(`/bullet/assets/${script2}`) && !kept.includes(`/bullet/assets/${script}`));
+    check('a new version takes the place of the old one', second.includes(`/bullet/assets/${script2}`) && !second.includes(`/bullet/assets/${script}`) && second.filter((f) => /^\/bullet\/($|\?|index)/.test(f)).join() === '/bullet/',
+      second.filter((f) => !f.endsWith('.woff2')));
+    server.kill();
+    // (a web space in trouble, as it answers then)
+    const trouble = require('http').createServer((req, res) => { res.writeHead(503, { 'Content-Type': 'text/html' }); res.end('<h1>Wartung</h1>'); });
+    await train.waitForTimeout(500);
+    await new Promise((done) => trouble.listen(8793, '127.0.0.1', done));
+    await train.goto(base);
+    await train.waitForSelector('.sheet.front .row', { timeout: 15000 });
+    check('with the web space in trouble the new version opens from the device', (await train.title()).startsWith('Neu: ') && (await train.locator('.login-btn').count()) === 0, await train.title());
+    trouble.closeAllConnections();
+    await new Promise((done) => trouble.close(done));
   } catch (err) {
     failed = true;
     console.log('✗', err.message);

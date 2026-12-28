@@ -469,6 +469,9 @@ Bedienung und Einrichtung: `README.md`.
 - Läuft auf dem IONOS-Webspace der Nutzerin unter `alva-van-wilk.de/bullet`.
   Anmeldung mit Google (der Server hält das Refresh-Token), Abgleich per `api.php`.
   Zusammenführen: pro Datensatz gewinnt der neuere.
+- Öffnen ohne Netz (`public/sw.js`): Nach jedem Start wird die Seite mit allem gespeichert, was sie braucht
+  (Skript, Stile, Schriften; `keepPage`), die Seite selbst zuletzt, damit sie ihre Dateien immer findet. Was nur
+  frühere Fassungen brauchten, geht dabei. Neues vom Server hat Vorrang, solange er in 3,5 s antwortet.
 - Veröffentlichung wie bei Envoy: Arbeitszweig → Testordner `bullet-test` („Bullet
   Test“, oranges Icon, Schild „Test“, eigene Daten). `main` → echter Ordner. Auf
   `main` kommt nur, was die Nutzerin freigegeben hat. Sie hat erlaubt, immer sofort freizugeben:

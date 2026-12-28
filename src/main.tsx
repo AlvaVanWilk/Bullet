@@ -69,7 +69,10 @@ async function start() {
 
   const mode = serverState().mode;
   if (mode !== 'local' && STAGE !== 'dev' && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* works without */ });
+    navigator.serviceWorker.register('sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then((helper) => helper.active?.postMessage('started'))
+      .catch(() => { /* works without */ });
   }
 }
 
