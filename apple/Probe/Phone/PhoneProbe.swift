@@ -136,7 +136,13 @@ final class PhoneProbe: Probe {
         banner.press(forDuration: 1.5)
         pause(1.5)
         picture("15-erinnerung-offen")
-        tap("erledigt", in: board)
+        // (on the iPad it is pulled down)
+        if !tap("erledigt", in: board, within: 5, needed: false) {
+            if banner.exists { banner.swipeDown() }
+            pause(1.5)
+            picture("15-heruntergezogen")
+            tap("erledigt", in: board)
+        }
         soon("done from the reminder, the server knows") { isDone("Brief ans Amt abgeben") }
         open()
         pause(3)
