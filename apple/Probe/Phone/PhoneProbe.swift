@@ -40,9 +40,14 @@ final class PhoneProbe: Probe {
 
     func test1SignIn() {
         XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
+        // the server not there yet: a note says so, and goes by itself once it is
+        ask("action=away&seconds=600")
         app.launch()
         // (a simulator just born takes its time)
-        guard page.buttons["Mit Google anmelden"].waitForExistence(timeout: 120) else { return lost("sign-in page") }
+        soon("the note that there is no connection", within: 90) { app.staticTexts["Keine Verbindung"].exists }
+        picture("00-keine-verbindung")
+        ask("action=away&seconds=0")
+        guard page.buttons["Mit Google anmelden"].waitForExistence(timeout: 90) else { return lost("sign-in page") }
         picture("01-anmelden")
         page.buttons["Mit Google anmelden"].tap()
         pause(2)
