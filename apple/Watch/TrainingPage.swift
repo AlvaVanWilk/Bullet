@@ -114,16 +114,18 @@ struct SetsNote: View {
                 Text("Die Muskeln ruhen noch \(rest.daysLeft == 1 ? "1 Tag" : "\(rest.daysLeft) Tage").").font(hand(size * 0.9)).foregroundStyle(inks.red)
             }
             ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                Button { withAnimation { strike = strike == i ? nil : i } } label: {
-                    HStack(spacing: 6) {
-                        Text("Satz \(i + 1)").foregroundStyle(inks.faint)
-                        Text("\(Training.num(row.w)) \(unit) × \(Training.num(row.r))").foregroundStyle(inks.ink)
-                        Spacer(minLength: 0)
-                        if strike == i { Text("streichen").foregroundStyle(inks.red).onTapGesture { remove(i) } }
+                HStack(spacing: 6) {
+                    Button { withAnimation { strike = strike == i ? nil : i } } label: {
+                        HStack(spacing: 6) {
+                            Text("Satz \(i + 1)").foregroundStyle(inks.faint)
+                            Text("\(Training.num(row.w)) \(unit) × \(Training.num(row.r))").foregroundStyle(inks.ink)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .font(hand(size * 0.95))
-                    .contentShape(Rectangle())
+                    if strike == i { Button { remove(i) } label: { Text("streichen").foregroundStyle(inks.red).padding(.vertical, 6).contentShape(Rectangle()) } }
                 }
+                .font(hand(size * 0.95))
                 .buttonStyle(.plain)
             }
             if let aim, rows.count >= aim.sets {

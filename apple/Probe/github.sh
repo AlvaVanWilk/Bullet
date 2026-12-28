@@ -17,8 +17,10 @@ failed=0
 say() { echo; echo "== $* ($(date +%H:%M:%S))"; }
 problems() { grep -E "error:|\.swift:[0-9]+:[0-9]+: warning" "$1" | sed "s#$ROOT/##" | sort -u | head -80; }
 
-say Kern
-swift test --package-path apple/BulletCore 2>&1 | grep -E "error|✘|↳ .*:|Test run" | tail -30
+if [[ " $WHAT " == *" ipad "* ]]; then
+  say Kern
+  swift test --package-path apple/BulletCore 2>&1 | grep -E "error|✘|↳ .*:|Test run" | tail -30
+fi
 
 say Seite
 npm ci --no-audit --no-fund --silent && npm run build --silent | tail -2

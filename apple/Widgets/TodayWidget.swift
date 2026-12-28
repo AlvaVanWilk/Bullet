@@ -56,7 +56,7 @@ private struct Small: View {
         VStack(alignment: .leading, spacing: 5) {
             Heading(entry: entry, size: 19)
             if let next = entry.ahead.first(where: { !$0.allDay }) { AppointmentLine(appointment: next, day: entry.day, size: 13.5) }
-            Lines(entry: entry, most: 6, size: 14.5, lines: 1, margin: false)
+            Lines(entry: entry, most: 6, size: 14.5, gap: 0.24, lines: 1, margin: false)
         }
         .padding(13)
         .widgetURL(Config.todayLink)
@@ -70,13 +70,14 @@ private struct Medium: View {
         VStack(alignment: .leading, spacing: 5) {
             Heading(entry: entry, size: 21)
             HStack(alignment: .top, spacing: 14) {
-                Lines(entry: entry, most: 6, size: 15, lines: 1, margin: false)
+                Lines(entry: entry, most: 6, size: 15, gap: 0.2, lines: 1, margin: false)
                 if !entry.appointments.isEmpty || !entry.page.specials.isEmpty {
                     AppointmentList(entry: entry, most: 5, size: 14).frame(width: 122)
                 }
             }
         }
-        .padding(14)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 11)
         .widgetURL(Config.todayLink)
     }
 }
@@ -182,6 +183,8 @@ private struct Lines: View {
     var entry: TodayEntry
     var most: Int
     var size: CGFloat
+    /// between two of them, in parts of the size
+    var gap: CGFloat = 0.3
     var lines: Int
     var margin: Bool
 
@@ -190,7 +193,7 @@ private struct Lines: View {
             if !entry.isSignedIn {
                 Text("Öffne Bullet einmal und melde dich an.").font(hand(size)).foregroundStyle(inks.soft)
             } else if entry.page.lines.isEmpty {
-                Text("Noch steht nichts im Tag.").font(hand(size)).foregroundStyle(inks.faint)
+                Text("Im Tag steht nichts.").font(hand(size)).foregroundStyle(inks.faint)
             } else {
                 ViewThatFits(in: .vertical) {
                     ForEach((1...most).reversed(), id: \.self) { rows($0) }
@@ -203,11 +206,9 @@ private struct Lines: View {
     private func rows(_ room: Int) -> some View {
         let (shown, more) = entry.page.fitting(room)
         let hasPictures = margin && shown.contains { $0.project != nil }
-        return VStack(alignment: .leading, spacing: size * 0.3) {
+        return VStack(alignment: .leading, spacing: size * gap) {
             ForEach(shown) { line in
-                HStack(spacing: 0) {
-                    LineView(line: line, size: size, lines: lines, margin: hasPictures) { TickBox(line: line, day: entry.day, size: size * 1.15) }
-                }
+                LineView(line: line, size: size, lines: lines, margin: hasPictures) { TickBox(line: line, day: entry.day, size: size * 1.15) }
             }
             if more > 0 { Text("und \(more) weitere").font(hand(size * 0.85)).foregroundStyle(inks.faint).padding(.leading, size * 0.2) }
         }

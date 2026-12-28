@@ -16,8 +16,18 @@ final class PhoneProbe: Probe {
         XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
         app.activate()
         soon("the journal is there", within: 30) { page.staticTexts["Paket zur Post bringen"].firstMatch.exists }
-        // a note that congratulates lies over the page
-        pause(1)
+        putAway()
+    }
+
+    /// A note that congratulates lies over the page until it is tapped.
+    func putAway() {
+        pause(1.5)
+        for kind in ["Stempel", "Sticker", "Kritzelei", "Washi-Tape"] {
+            let head = page.staticTexts[kind].firstMatch
+            guard head.exists, head.isHittable else { continue }
+            head.tap()
+            pause(1)
+        }
     }
 
     func write(_ text: String, on label: String) {
@@ -66,6 +76,8 @@ final class PhoneProbe: Probe {
     func test4Remind() {
         open()
         tap("Einstellungen")
+        // (the sheet slides in)
+        pause(1)
         tap("Kalender")
         pause(1)
         picture("07-einstellungen")
@@ -161,7 +173,8 @@ final class PhoneProbe: Probe {
             picture("23-widget-\(i)")
             if i < 5 { board.swipeLeft(); pause(1.5) }
         }
-        for _ in 1...3 { board.swipeRight(); pause(1) }
+        // (the third of them is the large one)
+        for _ in 1...2 { board.swipeRight(); pause(1) }
         let add = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Widget hinzufügen' OR label CONTAINS 'Add Widget'")).firstMatch
         guard add.waitForExistence(timeout: 6) else { return lost("the button that adds it", in: board) }
         add.tap()

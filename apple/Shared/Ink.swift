@@ -132,6 +132,39 @@ struct HandFrame: View {
     }
 }
 
+/// Something is folded away here: the small triangle, and how much.
+struct FoldMark: View {
+    @Environment(\.inks) private var inks
+    @Environment(\.hand) private var hand
+    var name: String
+    var count: Int?
+    var isOpen = false
+    /// of the writing beside it
+    var size: CGFloat = 16
+
+    private static let drawn = Kept<BulletCore.Stroke>()
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: size * 0.12) {
+            Drawn(stroke: Self.drawn[name] { Drawings.fold(name) }, on: 16).pen(inks.soft, max(0.9, 1.3 * size / 21))
+                .frame(width: size * 0.76, height: size * 0.76)
+                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                .alignmentGuide(.firstTextBaseline) { $0.height * 0.86 }
+            if let count { Text(String(count)).font(hand(size * 0.8)).foregroundStyle(inks.soft) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(count.map { "\($0) darunter" } ?? (isOpen ? "aufgeklappt" : "zugeklappt"))
+    }
+}
+
+/// Lying with someone else: an hourglass instead of the dot.
+struct WaitingMark: View {
+    @Environment(\.inks) private var inks
+    var size: CGFloat = 18
+
+    var body: some View { Drawn(stroke: Drawings.waiting, on: BoxDrawing.size).pen(inks.faint, max(0.9, 1.3 * size / 21)).frame(width: size, height: size) }
+}
+
 /// The small "i" of a task with a note.
 struct NoteMark: View {
     @Environment(\.inks) private var inks

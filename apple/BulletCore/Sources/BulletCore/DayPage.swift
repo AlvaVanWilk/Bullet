@@ -21,6 +21,8 @@ public struct DayLine: Identifiable, Equatable, Sendable {
     public var project: Project?
     /// its colour is a blot after the words
     public var category: Category?
+    /// parts folded away under it, because there is little room (see `fitting`)
+    public var folded = 0
 
     /// A box still to tick.
     public var isOpen: Bool {
@@ -85,15 +87,20 @@ public struct DayPage: Equatable, Sendable {
     /// How many boxes are still to tick.
     public var open: Int { lines.count { $0.isOpen } }
 
-    /// The lines there is room for: what is over goes first, then the last ones; and how many
-    /// open ones are not seen.
+    /// The lines there is room for: what is over goes first, then the parts are folded away
+    /// under their task, then the last ones go; and how many open ones are not seen.
     public func fitting(_ room: Int) -> (lines: [DayLine], more: Int) {
         guard lines.count > room else { return (lines, 0) }
         var left = lines
-        while left.count > room, let i = left.firstIndex(where: \.isOver) { left.remove(at: i) }
+        let hasParts = { (i: Int) in i + 1 < left.count && left[i + 1].isIndented }
+        while left.count > room, let i = left.indices.first(where: { left[$0].isOver && (left[$0].isIndented || !hasParts($0)) }) { left.remove(at: i) }
+        while left.count > room, let end = left.lastIndex(where: \.isIndented), let head = left[..<end].lastIndex(where: { !$0.isIndented }) {
+            left[head].folded = end - head
+            left.removeSubrange(head + 1...end)
+        }
         // the last line says how many more there are
         let shown = left.count > room ? Array(left.prefix(max(0, room - 1))) : left
-        return (shown, left.dropFirst(shown.count).count { $0.isOpen })
+        return (shown, left.dropFirst(shown.count).reduce(0) { $0 + ($1.isOpen ? 1 : 0) + $1.folded })
     }
 }
 

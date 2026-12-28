@@ -72,16 +72,18 @@ final class Hub: @unchecked Sendable {
     /// The widgets of this device show the journal as it is now.
     func showInWidgets() { WidgetCenter.shared.reloadAllTimelines() }
 
+    func tick(_ box: Box, on day: DayKey, _ done: Bool) { journal.change { $0.tick(box, on: day, done) } }
+}
+
+extension Store {
     /// A box of a day ticked or unticked (nothing happens if it is so already).
     func tick(_ box: Box, on day: DayKey, _ done: Bool) {
-        journal.change { store in
-            switch box {
-            case .task(let id):
-                guard let t = store.task(id), (t.doneDay == day) != done else { return }
-                store.toggleDone(id, on: day)
-            case .chore(let id): store.tickChore(id, on: day, done)
-            case .rush(let id): if done { store.done(id, on: day) }
-            }
+        switch box {
+        case .task(let id):
+            guard let t = task(id), (t.doneDay == day) != done else { return }
+            toggleDone(id, on: day)
+        case .chore(let id): tickChore(id, on: day, done)
+        case .rush(let id): if done { self.done(id, on: day) }
         }
     }
 }

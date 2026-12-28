@@ -38,13 +38,14 @@ private func entry(_ id: String, _ rest: String = "") -> String {
     #expect(!page.isFinished)
     #expect(page.specials == ["Hilde"])
 
-    // little room: what is done goes first, then the last ones
-    #expect(page.fitting(6).lines.count == 6)
-    #expect(page.fitting(5).lines.map(\.text) == ["a", "dddd", "ccc", "haushalt", "Bad"])
-    #expect(page.fitting(5).more == 0)
-    #expect(page.fitting(3).lines.map(\.text) == ["a", "dddd"])
-    #expect(page.fitting(3).more == 1)
-    #expect(page.fitting(0).more == 3)
+    // little room: what is done goes first, then the parts are folded away, then the last ones go
+    let fits: (Int) -> [String] = { page.fitting($0).lines.map { $0.folded > 0 ? "\($0.text) +\($0.folded)" : $0.text } }
+    #expect(fits(6).count == 6)
+    #expect(fits(5) == ["a", "dddd", "ccc", "haushalt", "Bad"])
+    #expect(fits(4) == ["a", "dddd", "ccc", "haushalt +1"])
+    #expect(fits(3) == ["a +1", "ccc", "haushalt +1"])
+    #expect(fits(2) == ["a +1"])
+    #expect([5, 4, 3, 2, 0].map { page.fitting($0).more } == [0, 0, 0, 1, 3])
 }
 
 @Test func theHouseholdSaysWhatThereIs() {

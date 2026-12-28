@@ -10,6 +10,8 @@ import WebKit
 final class PageController: UIViewController {
     /// (there is one window)
     private(set) static weak var shared: PageController?
+    /// asked for before the window was there
+    private static var early: String??
 
     private var web: WKWebView!
     private let talk = PageTalk()
@@ -46,6 +48,7 @@ final class PageController: UIViewController {
         web.navigationDelegate = self
         web.uiDelegate = self
         talk.page = self
+        (toOpen, Self.early) = (Self.early, nil)
 
         view.addSubview(web)
         web.translatesAutoresizingMaskIntoConstraints = false
@@ -150,7 +153,12 @@ final class PageController: UIViewController {
         }
     }
 
-    func open(task: String?) {
+    /// Today, or one task of it, from a widget or a reminder.
+    static func open(task: String?) {
+        if let shared { shared.open(task: task) } else { early = .some(task) }
+    }
+
+    private func open(task: String?) {
         guard isListening else {
             toOpen = .some(task)
             return

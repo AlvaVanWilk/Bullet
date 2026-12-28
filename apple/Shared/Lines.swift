@@ -24,6 +24,7 @@ struct LineView<Mark: View>: View {
             }
             mark().alignmentGuide(.firstTextBaseline) { $0.height * 0.77 }
             words
+            if line.folded > 0 { FoldMark(name: line.id, count: line.folded, size: size) }
             Spacer(minLength: 0)
         }
         .padding(.leading, line.isIndented ? size * 1.3 : 0)
@@ -67,6 +68,51 @@ extension LineView where Mark == LineMark {
     /// Only to be read.
     init(line: DayLine, size: CGFloat = 16, lines: Int = 2, margin: Bool = false) {
         self.init(line: line, size: size, lines: lines, margin: margin) { LineMark(line: line, size: size * 1.12) }
+    }
+}
+
+/// A line of the master list: before the words the picture of its project (or the house), "!",
+/// the dot of what stands in today, or the hourglass of what lies with someone else.
+struct ListLineView: View {
+    @Environment(\.inks) private var inks
+    @Environment(\.hand) private var hand
+    var line: ListLine
+    var isToday: Bool
+    var category: Category?
+    var size: CGFloat = 16
+    var lines: Int?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: size * 0.35) {
+            lead
+            (Text(line.task.text).foregroundStyle(category.map { inks.isColoured ? Color(Look.ink(of: $0)) : inks.ink } ?? inks.ink) + Text(who).foregroundStyle(inks.faint))
+                .font(hand(size))
+                .opacity(line.task.pending == nil ? 1 : 0.55)
+                .lineLimit(lines)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var who: String { line.task.pending.map { $0.who.isEmpty ? "" : " · \($0.who)" } ?? "" }
+
+    private var lead: some View {
+        let hasPicture = line.task.isHousehold || line.project != nil
+        let isWaiting = line.task.pending != nil
+        return ZStack {
+            if line.task.isHousehold { HouseMark(size: size * 1.05) }
+            if let p = line.project { ProjectMark(project: p, size: size * 1.05) }
+            if isWaiting {
+                WaitingMark(size: size * 1.05)
+            } else if line.task.important {
+                Text("!").font(hand(size * 1.2)).foregroundStyle(inks.red)
+            }
+            if isToday, !isWaiting {
+                Circle().fill(inks.ink).frame(width: size * 0.28, height: size * 0.28)
+                    .offset(x: hasPicture ? size * 0.56 : line.task.important ? size * -0.4 : 0)
+            }
+        }
+        .frame(width: size * 1.05, height: size * 1.05)
+        .alignmentGuide(.firstTextBaseline) { $0.height * 0.8 }
     }
 }
 

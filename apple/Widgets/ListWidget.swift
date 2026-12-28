@@ -13,7 +13,7 @@ struct ListEntry: TimelineEntry {
     struct Line: Identifiable {
         var line: ListLine
         var isToday: Bool
-        var color: Tint?
+        var category: Category?
         var id: String { line.id }
     }
 
@@ -23,7 +23,7 @@ struct ListEntry: TimelineEntry {
         settings = snap.settings
         let today = Days.key(date)
         lines = snap.openLines(now: date.timeIntervalSince1970 * 1000).map { l in
-            Line(line: l, isToday: snap.isOpenToday(l.task, today), color: snap.category(l.task.categoryId).map { Look.ink(of: $0) })
+            Line(line: l, isToday: snap.isOpenToday(l.task, today), category: snap.category(l.task.categoryId))
         }
     }
 }
@@ -70,8 +70,10 @@ private struct ListPaper: View {
     var entry: ListEntry
 
     var body: some View {
-        ListPaperLines(entry: entry, most: family == .systemLarge ? 14 : 6, size: family == .systemLarge ? 17 : 15)
-            .padding(family == .systemLarge ? 16 : 14)
+        let isLarge = family == .systemLarge
+        ListPaperLines(entry: entry, most: isLarge ? 14 : 6, size: isLarge ? 17 : 15, gap: isLarge ? 0.28 : 0.2)
+            .padding(.horizontal, isLarge ? 16 : 15)
+            .padding(.vertical, isLarge ? 16 : 11)
             .environment(\.hand, Hand(entry.settings))
             .modifier(OnPaper(isColoured: mode == .fullColor))
             .widgetURL(Config.todayLink)
@@ -84,9 +86,11 @@ private struct ListPaperLines: View {
     var entry: ListEntry
     var most: Int
     var size: CGFloat
+    /// between two lines, in parts of the size
+    var gap: CGFloat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: size * 0.4) {
+        VStack(alignment: .leading, spacing: size * (gap + 0.12)) {
             Text.smallCaps("Masterliste", hand, size * 1.4).foregroundStyle(inks.ink).widgetAccentable()
             Group {
                 if !entry.isSignedIn {
@@ -104,37 +108,10 @@ private struct ListPaperLines: View {
     private func rows(_ room: Int) -> some View {
         let shown = entry.lines.count > room ? Array(entry.lines.prefix(max(0, room - 1))) : entry.lines
         let more = entry.lines.count - shown.count
-        return VStack(alignment: .leading, spacing: size * 0.28) {
-            ForEach(shown) { l in
-                HStack(alignment: .firstTextBaseline, spacing: size * 0.35) {
-                    Lead(line: l, size: size)
-                    Text(l.line.task.text)
-                        .foregroundStyle(l.color.map { inks.isColoured ? Color($0) : inks.ink } ?? inks.ink)
-                        .opacity(l.line.task.pending == nil ? 1 : 0.5)
-                        .lineLimit(1)
-                }
-                .font(hand(size))
-            }
+        return VStack(alignment: .leading, spacing: size * gap) {
+            ForEach(shown) { ListLineView(line: $0.line, isToday: $0.isToday, category: $0.category, size: size, lines: 1) }
             if more > 0 { Text("und \(more) weitere").font(hand(size * 0.85)).foregroundStyle(inks.faint) }
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Before a line of the list: its project's picture, "!" and the dot of what stands in today.
-private struct Lead: View {
-    @Environment(\.inks) private var inks
-    @Environment(\.hand) private var hand
-    var line: ListEntry.Line
-    var size: CGFloat
-
-    var body: some View {
-        ZStack {
-            if let p = line.line.project { ProjectMark(project: p, size: size * 1.05) }
-            if line.line.task.important { Text("!").font(hand(size * 1.15)).foregroundStyle(inks.red) }
-            else if line.isToday { Circle().fill(inks.ink).frame(width: 4.5, height: 4.5) }
-        }
-        .frame(width: size * 1.05, height: size * 1.05)
-        .alignmentGuide(.firstTextBaseline) { $0.height * 0.8 }
     }
 }

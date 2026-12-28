@@ -47,7 +47,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func open(_ contexts: Set<UIOpenURLContext>) {
         guard let url = contexts.first?.url, url.scheme == Config.scheme, url.host() == Config.todayLink.host() else { return }
         let task = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "aufgabe" }?.value
-        PageController.shared?.open(task: task)
+        PageController.open(task: task)
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) { PageController.shared?.cameToFront() }
@@ -111,7 +111,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         case Reminding.Action.done: hub.journal.change { $0.done(id, on: $0.today) }
         case Reminding.Action.tomorrow: hub.journal.change { $0.setDeferred(id, true) }
         default:
-            PageController.shared?.open(task: id)
+            PageController.open(task: id)
             return done()
         }
         let changed = hub.journal.change(\.pendingChanges)

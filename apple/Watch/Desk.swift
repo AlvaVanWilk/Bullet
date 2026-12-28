@@ -40,8 +40,14 @@ final class Desk: ObservableObject, @unchecked Sendable {
     private let hub = Hub.shared
     /// what is done is done in this order
     private let line = DispatchQueue(label: "journal", qos: .userInitiated)
+    /// all of today was done already (known on that line only)
+    private var wasFinished: Bool
 
-    private init() { shown = Shown(Hub.shared) }
+    private init() {
+        let now = Shown(Hub.shared)
+        shown = now
+        wasFinished = now.page.isFinished
+    }
 
     var settings: Settings { shown.snap.settings }
     var hand: Hand { Hand(settings) }
@@ -56,6 +62,7 @@ final class Desk: ObservableObject, @unchecked Sendable {
     }
 
     private func show(_ now: Shown) {
+        wasFinished = now.page.isFinished
         DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.3)) { self.shown = now } }
     }
 
@@ -88,11 +95,10 @@ final class Desk: ObservableObject, @unchecked Sendable {
     /// Written into the journal and shown at once, then on its way to the iPhone and the server.
     func change(_ work: @escaping (Store) -> Void) {
         line.async { [self] in
-            let wasFinished = shown.page.isFinished
             hub.journal.change(work)
             let now = Shown(hub)
-            show(now)
             if now.page.isFinished, !wasFinished { knock(.success) }
+            show(now)
             WatchLink.shared.give(hub.journal.change(\.pendingChanges))
             hub.showInWidgets()
             Job { await hub.sync() }
@@ -103,7 +109,7 @@ final class Desk: ObservableObject, @unchecked Sendable {
     func tick(_ box: Box, _ done: Bool) {
         knock(.click)
         let day = shown.today
-        change { [hub] _ in hub.tick(box, on: day, done) }
+        change { $0.tick(box, on: day, done) }
         if done { askAboutParts(of: box) }
     }
 
