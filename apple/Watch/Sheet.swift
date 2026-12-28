@@ -50,6 +50,7 @@ private struct PageDots: View {
         .padding(.vertical, 3)
         .background(Capsule().fill(Color.paper.opacity(0.92)))
         .opacity(isDimmed ? 0 : 1)
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }

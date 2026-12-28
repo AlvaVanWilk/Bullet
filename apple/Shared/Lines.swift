@@ -46,12 +46,11 @@ struct LineView<Mark: View>: View {
         switch line.what {
         case .task(let item, let part):
             let t = item.task
-            Text(t.text).foregroundStyle(item.kind == .deadline ? inks.red : inks.ink)
-                .font(hand(part ? size * 0.95 : size))
+            // (with whom it lies goes on in the same line: beside it, it would leave the words little room)
+            let who = item.state == .pending ? t.pending?.who ?? "" : ""
+            (Text(t.text).font(hand(part ? size * 0.95 : size)).foregroundStyle(item.kind == .deadline ? inks.red : inks.ink)
+                + Text(who.isEmpty ? "" : " · \(who)").font(hand(size * 0.82)).foregroundStyle(inks.faint))
                 .lineLimit(lines)
-            if item.state == .pending, let who = t.pending?.who, !who.isEmpty {
-                Text("· \(who)").font(hand(size * 0.82)).foregroundStyle(inks.faint).lineLimit(1)
-            }
             if t.note != nil { NoteMark(size: size * 0.7) }
             if t.clip { ClipMark(size: size * 0.7) }
             if let c = line.category, inks.isColoured {

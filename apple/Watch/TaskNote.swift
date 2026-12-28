@@ -4,7 +4,7 @@
 import BulletCore
 import SwiftUI
 
-/// Yellow paper, filling the screen.
+/// Yellow paper, filling the screen below the clock.
 struct YellowNote<Content: View>: View {
     @EnvironmentObject private var desk: Desk
     @Environment(\.isLuminanceReduced) private var isDimmed
@@ -19,7 +19,16 @@ struct YellowNote<Content: View>: View {
         }
         .scrollIndicators(.hidden)
         .containerBackground(isDimmed ? .black : Color.postIt, for: .navigation)
-        .background { (isDimmed ? Color.black : Color.postIt).ignoresSafeArea() }
+        .background {
+            GeometryReader { g in
+                ZStack(alignment: .top) {
+                    isDimmed ? Color.black : Color.postIt
+                    // (the clock is white: it stands on the cover, as on the pages)
+                    if !isDimmed { desk.cover.frame(height: g.safeAreaInsets.top) }
+                }
+                .ignoresSafeArea()
+            }
+        }
         .environment(\.inks, isDimmed ? .dimmed : .onPostIt)
         .environment(\.hand, desk.hand)
     }

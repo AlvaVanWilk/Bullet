@@ -133,7 +133,13 @@ final class PhoneProbe: Probe {
         let banner = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Brief ans Amt abgeben'")).firstMatch
         guard soon("the reminder comes", within: 200, in: board, { banner.exists }) else { return }
         picture("14-erinnerung")
-        banner.press(forDuration: 1.5)
+        if isPad {
+            // (pulled down there; a long press does not open it)
+            let at = banner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            at.press(forDuration: 0.1, thenDragTo: at.withOffset(CGVector(dx: 0, dy: 300)))
+        } else {
+            banner.press(forDuration: 1.5)
+        }
         pause(1.5)
         picture("15-erinnerung-offen")
         tap("erledigt", in: board)
