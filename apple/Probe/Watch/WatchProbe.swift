@@ -9,10 +9,15 @@ final class WatchProbe: Probe {
 
     /// at the page with this title
     func open(_ page: Int = 0) {
+        if let session = Self.session { app.launchEnvironment["PROBE_SESSION"] = session }
         app.launch()
         soon("the journal is there", within: 60) { words("Paket zur Post bringen").exists }
         for _ in 0..<page { app.swipeLeft(); pause(1.2) }
     }
+
+    /// Only if the iPhone's never came (said as a failure): one straight from the server, so that
+    /// the rest is tried all the same.
+    private static var session: String?
 
     func words(_ text: String) -> XCUIElement { app.staticTexts[text].firstMatch }
 
@@ -20,7 +25,10 @@ final class WatchProbe: Probe {
         app.launch()
         pause(3)
         picture("01-start")
-        soon("the journal came over from the iPhone", within: 90) { words("Paket zur Post bringen").exists }
+        if !soon("the journal came over from the iPhone", within: 180, { words("Paket zur Post bringen").exists }) {
+            Self.session = ask("action=session")["session"] as? String
+            open()
+        }
         pause(1)
         picture("02-heute")
         print(app.debugDescription.prefix(9000))

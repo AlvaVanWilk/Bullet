@@ -50,6 +50,11 @@ async function api(req, res, url) {
     return answer(200, { ok: true, user: USER }, { 'Set-Cookie': `bullet_session=${fresh}; Path=/bullet/; Max-Age=34560000; HttpOnly; SameSite=Lax` });
   }
   // (for checks from outside: what lies here now)
+  if (body.action === 'session') {
+    const fresh = `${PERSON}.${randomBytes(32).toString('hex')}`;
+    sessions.add(fresh);
+    return answer(200, { ok: true, session: fresh });
+  }
   if (body.action === 'look') return answer(200, { ok: true, seq, records: [...records.values()] });
   if (!isIn) return answer(401, { ok: false, error: 'login' });
   if (body.action === 'logout') { sessions.delete(session); return answer(200, { ok: true }); }

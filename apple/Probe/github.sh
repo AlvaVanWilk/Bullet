@@ -62,6 +62,21 @@ said() { # UDID, process: what went wrong in it, as the system noted it
     | cut -c1-330 | sed -E 's/^[0-9-]+ [0-9:.]+ //' | sort | uniq -c | sort -rn | head -"${3:-25}"
 }
 
+noted() { # UDID: how far a tick in a widget came, and what the system says of it
+  xcrun simctl spawn "$1" log show --last 25m --style compact --predicate 'subsystem == "bullet.probe" OR eventMessage CONTAINS "TickIntent"' 2>/dev/null | cut -c1-300 | tail -25
+  ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i bullet | head -5
+}
+
+# The daemons with which an iPhone and a Watch talk do not all start by themselves in simulators.
+befriend() { # iPhone, Watch
+  local at of
+  at="$(xcrun simctl getenv "$1" IPHONE_SIMULATOR_ROOT)/System/Library/NanoLaunchDaemons"
+  of="$(xcrun simctl getenv "$2" IPHONE_SIMULATOR_ROOT)/System/Library/NanoLaunchDaemonsAltAccount"
+  for d in nanoappregistryd appconduitd companionappd pairedsyncd; do xcrun simctl spawn "$1" launchctl load -F "$at/com.apple.$d.plist"; done
+  xcrun simctl spawn "$2" launchctl load -F "$of/com.apple.appconduitd.plist"
+  sleep 20
+}
+
 anew() { curl -s "http://localhost:8790/bullet/api.php?action=begin" > /dev/null; }
 # (the keyboard of the device, not the one of the Mac)
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
@@ -72,6 +87,7 @@ if [[ " $WHAT " == *" ipad "* ]]; then
   start "$PAD"; xcrun simctl install "$PAD" "$APP"
   probe ProbePhone "$PAD" ipad -skip-testing:ProbePhone/PhoneProbe/test9FromWatch
   said "$PAD" Bullet
+  noted "$PAD"
   xcrun simctl shutdown "$PAD"
 fi
 if [[ " $WHAT " == *" iphone "* || " $WHAT " == *" uhr "* ]]; then
@@ -83,14 +99,21 @@ if [[ " $WHAT " == *" iphone "* || " $WHAT " == *" uhr "* ]]; then
   start "$PHONE"; xcrun simctl install "$PHONE" "$APP"
   probe ProbePhone "$PHONE" iphone -skip-testing:ProbePhone/PhoneProbe/test9FromWatch
   said "$PHONE" Bullet
+  noted "$PHONE"
 fi
 if [[ " $WHAT " == *" uhr "* ]]; then
   say Uhr
-  start "$WATCH"; xcrun simctl install "$WATCH" "$WATCHAPP"
-  xcrun simctl list pairs
+  start "$WATCH"
+  # (the iPhone notices its Watch when it starts beside it)
+  xcrun simctl shutdown "$PHONE"; xcrun simctl boot "$PHONE"; xcrun simctl bootstatus "$PHONE" -b > /dev/null
+  befriend "$PHONE" "$WATCH"
+  xcrun simctl install "$WATCH" "$WATCHAPP"; xcrun simctl install "$PHONE" "$APP"
+  sleep 5; xcrun simctl spawn "$PHONE" launchctl kickstart -k user/501/com.apple.wcd; sleep 2
+  xcrun simctl list pairs | grep -A2 "active, connected"
   xcrun simctl launch --terminate-running-process "$PHONE" $ID
   probe ProbeWatch "$WATCH" uhr
   said "$WATCH" Bullet
+  said "$PHONE" Bullet 12
   probe ProbePhone "$PHONE" iphone-uhr -only-testing:ProbePhone/PhoneProbe/test9FromWatch
 fi
 
