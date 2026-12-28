@@ -50,7 +50,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         PageController.open(task: task)
     }
 
-    func sceneDidBecomeActive(_ scene: UIScene) { PageController.shared?.cameToFront() }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        PageController.shared?.cameToFront()
+        // (a Watch put on, or given Bullet, meanwhile)
+        WatchLink.shared.shareAccess()
+    }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         PageController.shared?.wentAway()

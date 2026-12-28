@@ -115,6 +115,8 @@ final class WatchProbe: Probe {
             tap("Fertig", "Done", within: 6, needed: false)
             pause(1)
             soon("written on the Watch, the server knows") { task("Von der Uhr") != nil }
+        } else {
+            print("on the screen: (the keyboard belongs to watchOS: writing itself was not tried)")
         }
         picture("19-danach")
     }
