@@ -48,11 +48,15 @@ final class PhoneProbe: Probe {
         picture("00-keine-verbindung")
         ask("action=away&seconds=0")
         guard page.buttons["Mit Google anmelden"].waitForExistence(timeout: 90) else { return lost("sign-in page") }
+        // (there before it is painted: a tap would go nowhere yet)
+        pause(4)
         picture("01-anmelden")
-        page.buttons["Mit Google anmelden"].tap()
-        pause(2)
-        picture("02-frage")
-        tap("Fortfahren", "Continue", "Weiter", in: board, within: 15)
+        for turn in 1...3 {
+            page.buttons["Mit Google anmelden"].tap()
+            pause(2)
+            picture("02-frage")
+            if tap("Fortfahren", "Continue", "Weiter", in: board, within: 15, needed: turn == 3) { break }
+        }
         soon("the journal is there", within: 40) { page.staticTexts["Paket zur Post bringen"].firstMatch.exists }
         pause(2)
         picture("03-seite")
