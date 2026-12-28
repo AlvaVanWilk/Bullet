@@ -42,5 +42,5 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     env:
-      WAS: iphone uhr
+      WAS: ${{ contains(github.event.head_commit.message, '[nur Uhr]') && 'uhr' || 'iphone uhr' }}
     steps: *steps
