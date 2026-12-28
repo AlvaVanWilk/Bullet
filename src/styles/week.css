@@ -879,6 +879,12 @@ body.is-dragging .proj-loose.empty { display: block; border: 1.5px dashed color-
 .rush-row.gone { animation: rush-gone 1.6s var(--ease-paper) forwards; }
 .rush-row.gone .rush-text { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--ink-soft); }
 @keyframes rush-gone { 0%, 55% { opacity: 1; max-height: 40px; } 100% { opacity: 0; max-height: 0; } }
+/* in a day: what was ticked in a spurt, in one line */
+.rush-done { cursor: pointer; }
+.rush-done-box { display: contents; pointer-events: none; }
+.rush-done-n { margin-left: 0.35em; color: var(--ink-soft); }
+.rush-fold { padding-left: 30px; }
+.rush-fold .margin-icon { display: none; }
 .rush-more {
   display: block; margin-left: 4.2em; color: var(--ink-soft);
   font-size: calc(var(--hand-size, 21px) * 0.78); line-height: var(--grid);

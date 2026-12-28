@@ -155,6 +155,8 @@ export interface Entry extends Base {
   createdAt: number;
   /** Written in afterwards, done (the post-it's "erledigt"): unticked, it leaves the day again. */
   retro?: boolean;
+  /** Ticked in the final spurt of this project: in the day such ones are folded into one line. */
+  rush?: string;
 }
 
 export interface Special extends Base {

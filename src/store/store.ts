@@ -15,7 +15,7 @@ import {
 } from '../lib/model';
 import { choreDayId, choreDayView, choreTickId, dayBudget, dueChores, planChores, shareOf, urgency } from '../lib/chores';
 import { doneInTime, giftLocked, nextSpecial } from '../lib/gifts';
-import { rankForNew, rushQueue } from '../lib/rush';
+import { rankForNew, rushOfEntry, rushQueue } from '../lib/rush';
 import { STORAGE_PREFIX } from '../stage';
 import { isNewer } from './merge';
 
@@ -527,10 +527,43 @@ export class Store {
     const there = [...this.records.values()].some((r) => r.type === 'entry' && !r.deleted && r.taskId === taskId && r.day === day);
     if (!there) {
       const entry: Entry = { id: entryId(taskId, day), type: 'entry', updatedAt: 0, taskId, day, createdAt: this.now(), retro: true };
+      const project = this.project(task.projectId);
+      if (project?.rush) entry.rush = project.id;
       this.put(entry);
       this.markFresh(entry.id);
     }
     this.toggleDone(taskId, day);
+  }
+
+  /**
+   * Done, but on another day than it says: it stands ticked in that day instead. The day it
+   * was written into by hand keeps it (the original always stays), one written in only as
+   * done lets go of it. When it was ticked (`doneAt`) stays, so the lists do not change.
+   */
+  changeDoneDay(taskId: string, day: DayKey) {
+    const task = this.task(taskId);
+    const from = task?.doneDay;
+    if (!task || task.doneAt == null || !from || from === day || compareDays(day, this.today()) > 0) return;
+    const entries = [...this.records.values()].filter((r): r is Entry => r.type === 'entry' && !r.deleted);
+    const inDay = (id: string, d: DayKey) => entries.find((e) => e.taskId === id && e.day === d);
+    const old = inDay(taskId, from);
+    const rush = old ? rushOfEntry(old, task, this.project(task.projectId)) : null;
+    const writeIn = (id: string, d: DayKey, spurt: string | null) => {
+      if (inDay(id, d)) return;
+      const entry: Entry = { id: entryId(id, d), type: 'entry', updatedAt: 0, taskId: id, day: d, createdAt: this.now(), retro: true };
+      if (spurt) entry.rush = spurt;
+      this.put(entry);
+    };
+    for (const t of [...this.records.values()]) {
+      if (t.type !== 'task' || t.deleted || t.parentId !== taskId || t.doneDay !== from) continue;
+      // done together with it: goes along; ticked by itself there: stays seen in that day
+      if (t.byParent?.was === 'done' && t.byParent.at === task.doneAt) this.put({ ...t, doneDay: day });
+      else if (old?.retro) writeIn(t.id, from, rush);
+    }
+    if (old?.retro) this.put({ ...old, deleted: true });
+    writeIn(taskId, day, rush);
+    this.put({ ...task, doneDay: day });
+    this.changed(true);
   }
 
   /** A task written straight into a day: it is a new task of the master list, standing in that day. */
@@ -644,6 +677,14 @@ export class Store {
     const project = this.project(id);
     if (!project) return;
     const rush = until ? { until, since: project.rush?.since ?? this.now() } : null;
+    // over: what was ticked in it stays folded together in its days
+    if (!rush) {
+      for (const r of [...this.records.values()]) {
+        if (r.type !== 'entry' || r.deleted || !r.retro || r.rush) continue;
+        const task = this.task(r.taskId);
+        if (task && rushOfEntry(r, task, project)) this.put({ ...r, rush: id });
+      }
+    }
     this.put({ ...project, rush });
     this.changed(true);
   }

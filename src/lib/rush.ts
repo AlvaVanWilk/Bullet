@@ -6,8 +6,8 @@
 // person's (moved up with a tap); new ones go to the end, with "!" to the front.
 
 import { compareDays, parseDay, type DayKey } from './dates';
-import { isWaiting, type Snapshot } from './logic';
-import type { Project, Task } from './model';
+import { isWaiting, type DayItem, type Snapshot } from './logic';
+import type { Entry, Project, Task } from './model';
 
 /** Shown in the box: the one to do now and this many after it. */
 export const RUSH_NEXT = 2;
@@ -93,6 +93,48 @@ export function rankForNew(tops: Task[], important: boolean): number | null {
   if (important) return (ranks.length ? Math.min(...ranks) : 1) - 1;
   // nothing ordered yet: it falls into the default order (at the end of the unranked)
   return ranks.length ? Math.max(...ranks) + 1 : null;
+}
+
+/**
+ * The project in whose spurt a task was ticked, going by its entry in the day it was done.
+ * (Entries from before this was noted down count while the spurt goes on.)
+ */
+export function rushOfEntry(entry: Entry, task: Task, project: Project | undefined): string | null {
+  if (!entry.retro) return null;
+  if (entry.rush) return entry.rush;
+  return project?.rush && task.projectId === project.id && task.doneAt != null && task.doneAt >= project.rush.since ? project.id : null;
+}
+
+/** From how many on the tasks done in a spurt are folded into one line of the day. */
+const RUSH_FOLD = 2;
+
+/**
+ * The rows of a day, with those ticked in a final spurt taken out and put together per
+ * project (a single one stays a row). What was written into the day by hand stays there.
+ */
+export function foldRushDone<T extends { item: DayItem; placed: DayItem[] }>(
+  s: Snapshot, day: DayKey, rows: T[],
+): { rows: T[]; groups: { project: Project; rows: T[]; count: number }[] } {
+  const projects = new Map(s.projects.filter((p) => !p.deleted).map((p) => [p.id, p]));
+  const entries = new Map(s.entries.filter((e) => !e.deleted && e.day === day).map((e) => [e.taskId, e]));
+  const of = new Map<T, Project>();
+  const byProject = new Map<Project, T[]>();
+  for (const row of rows) {
+    const { task, state } = row.item;
+    // never fold away something still to do
+    if (state !== 'done' || row.placed.some((i) => i.state !== 'done')) continue;
+    // (a deadline shown by itself has its entry, too, when it was ticked in the spurt)
+    const entry = row.item.entry ?? entries.get(task.id);
+    const project = projects.get((entry && rushOfEntry(entry, task, projects.get(task.projectId ?? ''))) ?? '');
+    if (!project) continue;
+    of.set(row, project);
+    byProject.set(project, [...(byProject.get(project) ?? []), row]);
+  }
+  const groups = [...byProject]
+    .map(([project, list]) => ({ project, rows: list, count: list.reduce((n, r) => n + 1 + r.placed.length, 0) }))
+    .filter((g) => g.count >= RUSH_FOLD);
+  const folded = new Set(groups.map((g) => g.project));
+  return { rows: rows.filter((r) => !of.has(r) || !folded.has(of.get(r)!)), groups };
 }
 
 /** Days left of the spurt, today included (1 = the last day; 0 or less: over). */

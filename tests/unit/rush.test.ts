@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { moveInRush, rushDaysLeft, rushProjects, rushQueue } from '../../src/lib/rush';
+import { dayItems, nestDayItems } from '../../src/lib/logic';
+import { foldRushDone, moveInRush, rushDaysLeft, rushProjects, rushQueue } from '../../src/lib/rush';
 import { Store } from '../../src/store/store';
 
 function makeStore() {
@@ -51,5 +52,36 @@ describe('a final spurt', () => {
     void a;
     s.setRush(p.id, null);
     expect(rushProjects(s.snapshot())).toEqual([]);
+  });
+
+  it('folds what was ticked in it into one line of the day, also once it is over', () => {
+    const s = makeStore();
+    const day = '2026-12-18';
+    s.today = () => day;
+    const p = s.addProject('Weihnachten')!;
+    const [a, b, c, d] = ['A', 'B', 'C', 'D'].map((n) => s.addTask(n, null, { projectId: p.id })!);
+    s.setRush(p.id, '2026-12-23');
+    const fold = (on = day) => {
+      const snap = s.snapshot();
+      const r = foldRushDone(snap, on, nestDayItems(snap, dayItems(snap, on, day)).map(({ item, subs }) => ({ item, placed: subs })));
+      return { rows: r.rows.map((x) => x.item.task.text), groups: r.groups.map((g) => [g.project.name, g.count]) };
+    };
+    // written in by hand: stays a row of its own, open and done
+    s.addEntry(d.id, day);
+    s.doneOn(a.id, day);
+    expect(fold()).toEqual({ rows: ['D', 'A'], groups: [] });
+    s.doneOn(b.id, day);
+    s.doneOn(c.id, day);
+    s.toggleDone(d.id, day);
+    expect(fold()).toEqual({ rows: ['D'], groups: [['Weihnachten', 3]] });
+    // entries from before the project was noted in them
+    for (const e of s.snapshot().entries) if (e.rush) s.records.set(e.id, { ...e, rush: undefined });
+    s.setRush(p.id, null);
+    expect(fold()).toEqual({ rows: ['D'], groups: [['Weihnachten', 3]] });
+    // another day: out of the line here, folded together there
+    s.changeDoneDay(a.id, '2026-12-17');
+    s.changeDoneDay(b.id, '2026-12-17');
+    expect(fold()).toEqual({ rows: ['D', 'C'], groups: [] });
+    expect(fold('2026-12-17')).toEqual({ rows: [], groups: [['Weihnachten', 2]] });
   });
 });

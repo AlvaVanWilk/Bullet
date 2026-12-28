@@ -568,6 +568,45 @@ async function device(browser, name) {
     const dueNow = await ipad.locator('.hh-table tbody tr', { hasText: 'Bad putzen' }).locator('td').nth(3).textContent();
     check('household: a chore on its page; "Haushaltsaufgaben" let go anywhere on the week goes into today and plans it under itself, ticked it is done today',
       hhRows === 1 && planned.join() === 'Bad putzen' && choreDone === 1 && dueNow === 'heute gemacht', { hhRows, planned, choreDone, dueNow });
+
+    // a final spurt: what is ticked in its box stands in today as one line; folded out, a task can be moved to yesterday
+    await ipad.locator('.tab-projects').click();
+    await ipad.waitForTimeout(700);
+    await ipad.locator('.sheet.front .new-line input').fill('Weihnachten');
+    await ipad.keyboard.press('Enter');
+    await ipad.waitForTimeout(300);
+    await ipad.locator('.sheet.front .proj-row .cat-name', { hasText: 'Weihnachten' }).click();
+    await ipad.waitForTimeout(900);
+    for (const t of ['Karten schreiben', 'Baum holen', 'Pakete packen', 'Kerzen kaufen']) {
+      await ipad.locator('.proj-add input').fill(t);
+      await ipad.keyboard.press('Enter');
+    }
+    await ipad.locator('.rush-start').click();
+    await ipad.locator('.rush-chip', { hasText: '3 Tage' }).click();
+    await ipad.locator('.tab-planner').click();
+    await ipad.waitForTimeout(900);
+    for (let i = 0; i < 3; i++) {
+      await ipad.locator('.rush-row.now .cb').click();
+      await ipad.waitForTimeout(1900);
+    }
+    await putAwayAwards(ipad);
+    const dayNow = ipad.locator('.day.today');
+    const rushLine = await dayNow.locator('.rush-done').textContent();
+    const hidden = await dayNow.locator('.dtask', { hasText: 'Baum holen' }).count();
+    if (process.env.SHOTS) await ipad.screenshot({ path: path.join(process.env.SHOTS, 'rush-closed.png') });
+    await dayNow.locator('.rush-done').click();
+    await ipad.waitForTimeout(300);
+    if (process.env.SHOTS) await ipad.screenshot({ path: path.join(process.env.SHOTS, 'rush-open.png') });
+    await dayNow.locator('.dtask-text', { hasText: 'Baum holen' }).click();
+    await ipad.locator('.note-done-day .link').click();
+    await ipad.waitForTimeout(300);
+    if (process.env.SHOTS) await ipad.screenshot({ path: path.join(process.env.SHOTS, 'done-day.png') });
+    await ipad.locator('.note-when .chip', { hasText: 'gestern' }).click();
+    await ipad.waitForTimeout(400);
+    const after = await dayNow.locator('.rush-done').textContent();
+    const still = await dayNow.locator('.dtask', { hasText: 'Baum holen' }).count();
+    check('a final spurt: what is ticked stands in today as one line, folded out on a tap; there "erledigt" moves to yesterday',
+      /Weihnachten\s*· 3 erledigt/.test(rushLine) && hidden === 0 && /2 erledigt/.test(after) && still === 0, { rushLine, hidden, after, still });
   } catch (err) {
     failed = true;
     console.log('✗', err.message);

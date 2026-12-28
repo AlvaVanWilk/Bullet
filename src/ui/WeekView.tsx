@@ -19,7 +19,8 @@ import { GRID } from './baseline';
 import { DayHeading } from './DayHeading';
 import { TodayNote } from './TodayNote';
 import { GiftSpot } from './Gift';
-import { RushBoxes } from './Rush';
+import { RushBoxes, RushDoneRow } from './Rush';
+import { foldRushDone } from '../lib/rush';
 import { reviewShows, WeekReview } from './Review';
 import { beyondContent, DecoLayer, onDecoMenu, onDecoPress } from './Deco';
 import { clickSuppressed, startDrag } from './drag';
@@ -290,6 +291,8 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
     const loose = item.task.smart ? [] : daySubtasks(snap, item.task.id, props.day, props.today, inDay);
     return { item, placed: subs, loose, key, open: !folds.folded.has(key) };
   });
+  // ticked in a final spurt: one line per project, folded out when asked
+  const rush = foldRushDone(snap, props.day, rows);
   // a subtask dragged in under a task folded away: folded out once, so it is seen arriving
   const fresh = rows.flatMap((r) => r.placed.filter((i) => i.entry && store.isFresh(i.entry.id)).map((i) => ({ id: i.entry!.id, key: r.key, open: r.open })));
   useEffect(() => {
@@ -299,6 +302,29 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
       if (!f.open) setDayFold(f.key, true);
     }
   }, [fresh.map((f) => f.id).join()]);
+
+  const dayRow = ({ item, placed, loose, key, open }: (typeof rows)[number]) => (
+    <Fragment key={item.key}>
+      <DayTaskRow
+        item={item}
+        day={props.day}
+        today={props.today}
+        fold={placed.length + loose.length ? { count: placed.length + loose.length, open, key } : undefined}
+      />
+      {/* its subtasks under it, each with a box of its own (one written into the day itself too); the triangle folds them away */}
+      {/* the smart task: the chores planned for the day under it */}
+      {item.task.smart === 'haushalt' && <ChoreDayRows day={props.day} today={props.today} />}
+      {open && !item.task.smart && (
+        <SubtaskDayRows
+          subs={loose}
+          day={props.day}
+          placed={placed}
+          unfold={folds.opened === key}
+          render={(sub, unfold) => <DayTaskRow key={sub.key} item={sub} day={props.day} today={props.today} sub unfold={unfold} />}
+        />
+      )}
+    </Fragment>
+  );
 
   return (
     <section
@@ -339,27 +365,9 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
         </ul>
       )}
       <ul class="day-tasks" ref={list}>
-        {rows.map(({ item, placed, loose, key, open }) => (
-          <Fragment key={item.key}>
-            <DayTaskRow
-              item={item}
-              day={props.day}
-              today={props.today}
-              fold={placed.length + loose.length ? { count: placed.length + loose.length, open, key } : undefined}
-            />
-            {/* its subtasks under it, each with a box of its own (one written into the day itself too); the triangle folds them away */}
-            {/* the smart task: the chores planned for the day under it */}
-            {item.task.smart === 'haushalt' && <ChoreDayRows day={props.day} today={props.today} />}
-            {open && !item.task.smart && (
-              <SubtaskDayRows
-                subs={loose}
-                day={props.day}
-                placed={placed}
-                unfold={folds.opened === key}
-                render={(sub, unfold) => <DayTaskRow key={sub.key} item={sub} day={props.day} today={props.today} sub unfold={unfold} />}
-              />
-            )}
-          </Fragment>
+        {rush.rows.map(dayRow)}
+        {rush.groups.map((g) => (
+          <RushDoneRow key={`rush-${g.project.id}`} project={g.project} count={g.count}>{() => g.rows.map(dayRow)}</RushDoneRow>
         ))}
         <ChoreExtraRows day={props.day} today={props.today} />
       </ul>
