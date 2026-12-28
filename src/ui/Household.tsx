@@ -6,12 +6,13 @@
 
 import { useState } from 'preact/hooks';
 import {
-  allClean, choreDayView, dayBudget, dueLabel, isPlanned, isDue, lengthLabel, planMinutes, rhythmLabel, sortChores, urgency,
+  allClean, choreDayView, dayBudget, doneOnDay, dueLabel, emptyPlan, isPlanned, isDue, lengthLabel, planMinutes, rhythmLabel, sortChores, urgency,
 } from '../lib/chores';
 import { addDays, compareDays, weekdayIndex, weekdayName, type DayKey } from '../lib/dates';
 import type { Chore, ChoreItem, ChoreUnit } from '../lib/model';
 import { store } from '../store/store';
 import { clickSuppressed, startDrag } from './drag';
+import { DatePick, useField } from './fields';
 import { Bang, Checkbox, HandBox } from './ink';
 import { NewLine } from './NewLine';
 import { ui, useStore, useToday } from './state';
@@ -76,7 +77,10 @@ export function HouseholdView() {
   const chores = sortChores(snap.chores);
   const minutes = snap.settings.choreMinutes;
   const open = (part: ChorePart, id: string) => (e: Event) => {
-    if (!clickSuppressed()) ui.set({ postIt: { kind: 'chore', id, part, rect: rectOf(e.currentTarget) } });
+    if (clickSuppressed()) return;
+    // narrow, how often and how long stand small under the name: then its note holds them, too
+    const all = part === 'name' && !!(e.currentTarget as HTMLElement).querySelector<HTMLElement>('.hh-meta')?.offsetParent;
+    ui.set({ postIt: { kind: 'chore', id, part: all ? undefined : part, rect: rectOf(e.currentTarget) } });
   };
   return (
     <div class="catview household">
@@ -95,7 +99,7 @@ export function HouseholdView() {
                 </thead>
                 <tbody>
                   {chores.map((c) => {
-                    const doneToday = c.lastDone === today;
+                    const doneToday = doneOnDay(snap, c, today);
                     const overdue = !doneToday && isDue(c, today) && urgency(c, today) >= 1.5;
                     return (
                       <tr key={c.id} class={doneToday ? 'done' : ''}>
@@ -103,13 +107,14 @@ export function HouseholdView() {
                           <button type="button" class="hh-cell hh-name" onClick={open('name', c.id)}>
                             {c.important && <Bang />}
                             <span class={store.isFresh(c.id) ? 'ink-in' : ''}>{c.name}</span>
+                            <small class="hh-meta">{rhythmLabel(c)} · {lengthLabel(c)}</small>
                           </button>
                         </td>
                         <td><button type="button" class="hh-cell hh-small" onClick={open('rhythm', c.id)}>{rhythmLabel(c)}</button></td>
                         <td><button type="button" class="hh-cell hh-small" onClick={open('length', c.id)}>{lengthLabel(c)}</button></td>
                         <td>
                           <button type="button" class={`hh-cell hh-small ${overdue ? 'overdue' : ''}`} onClick={open('last', c.id)}>
-                            {dueLabel(c, today)}
+                            {doneToday ? 'heute gemacht' : dueLabel(c, today)}
                             {!fitsSomeDay(c, minutes) && <span class="hh-nofit">passt an keinem Tag</span>}
                           </button>
                         </td>
@@ -133,7 +138,7 @@ export function HouseholdView() {
                 Was im Haushalt regelmäßig anfällt, hier untereinander schreiben. Wie oft, wie lang, wann zuletzt: das Feld antippen.
               </p>
             )}
-            <NewLine placeholder="Aufgabe …" onEnter={(name) => store.addChore(name)} />
+            <NewLine line="chores" placeholder="Aufgabe …" onEnter={(name) => store.addChore(name)} />
           </HandBox>
 
           <div class="hh-side">
@@ -173,9 +178,9 @@ function TodayPlan(props: { day: DayKey }) {
   if (!isPlanned(cd)) {
     return <p class="hh-hint">Zieh „Haushaltsaufgaben“ aus der Masterliste in heute, dann steht hier, was dran ist ({budget} Minuten).</p>;
   }
-  if (!cd!.items.length) {
-    return allClean(cd) ? <p class="hh-clean"><CleanDoodle /> alles sauber!</p> : <p class="hh-hint">Heute passt nichts in die Zeit ({budget} Minuten).</p>;
-  }
+  if (allClean(cd)) return <p class="hh-clean"><CleanDoodle /> alles sauber!</p>;
+  const empty = emptyPlan(cd, budget);
+  if (empty) return <p class="hh-hint">{empty}</p>;
   const { total, done } = planMinutes(cd!.items);
   return (
     <>
@@ -236,10 +241,12 @@ export function ChoreNote(props: { id: string; part?: ChorePart; close: () => vo
   const snap = useStore();
   const today = useToday();
   const c = store.chore(props.id);
-  const [name, setName] = useState(c?.name ?? '');
+  const name = useField(c?.name ?? '', (v) => {
+    if (!v.trim()) return false;
+    store.updateChore(props.id, { name: v.trim() });
+  });
   const [sure, setSure] = useState(false);
   if (!c) return null;
-  const save = () => { if (name.trim() && name.trim() !== c.name) store.updateChore(c.id, { name: name.trim() }); };
   const range = c.max > c.min;
   const show = (part: ChorePart) => !props.part ? part !== 'last' : props.part === part;
   return (
@@ -248,10 +255,8 @@ export function ChoreNote(props: { id: string; part?: ChorePart; close: () => vo
       {show('name') && (
         <input
           class="note-text single"
-          value={name}
-          onInput={(e) => setName((e.target as HTMLInputElement).value)}
-          onBlur={save}
-          onKeyDown={(e) => { if (e.key === 'Enter') { save(); (e.target as HTMLInputElement).blur(); } }}
+          {...name.on}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
           aria-label="Name der Aufgabe"
         />
       )}
@@ -267,7 +272,7 @@ export function ChoreNote(props: { id: string; part?: ChorePart; close: () => vo
           </button>
         </div>
       )}
-      {show('name') && c.important && <p class="note-hint">Bleibt sie liegen, ist es schlimmer: Sobald sie fällig ist, kommt sie eher dran.</p>}
+      {show('name') && c.important && <p class="note-hint">Sobald sie fällig ist, kommt sie eher dran.</p>}
       {show('rhythm') && (
         <>
           <div class="note-label">Wie oft</div>
@@ -330,22 +335,19 @@ export function ChoreNote(props: { id: string; part?: ChorePart; close: () => vo
               );
             })}
           </div>
-          <label class="note-when-older">
-            <span>am:</span>
-            <input
-              type="date"
-              max={today}
-              value={c.lastDone && !LAST_DONE.some((l) => l.ago != null && addDays(today, -l.ago) === c.lastDone) ? c.lastDone : ''}
-              onChange={(e) => {
-                const v = (e.target as HTMLInputElement).value;
-                if (v && compareDays(v, today) <= 0) store.setChoreLastDone(c.id, v);
-              }}
-            />
-          </label>
+          <DatePick
+            key={c.lastDone ?? ''}
+            class="note-when-older"
+            label="am:"
+            name="Tag, an dem sie zuletzt gemacht wurde"
+            max={today}
+            value={c.lastDone && !LAST_DONE.some((l) => l.ago != null && addDays(today, -l.ago) === c.lastDone) ? c.lastDone : ''}
+            onPick={(day) => store.setChoreLastDone(c.id, day)}
+          />
         </>
       )}
       <div class="note-actions">
-        <button type="button" class="note-btn save" onClick={() => { save(); props.close(); }}>fertig</button>
+        <button type="button" class="note-btn save" onClick={props.close}>fertig</button>
         {show('name') && (
           <button
             type="button"
@@ -423,7 +425,10 @@ export function ChoresTodayNote(props: { day: DayKey; entryId?: string; close: (
           })}
         </ul>
       ) : (
-        <p class="note-hint">{allClean(cd) ? 'Nichts fällig – alles sauber!' : isPlanned(cd) ? `Heute passt nichts in die Zeit (${budget} Minuten). Mehr Zeit oben, dann wird neu geplant.` : 'Zieh „Haushaltsaufgaben“ in den Tag, dann wird geplant.'}</p>
+        <p class="note-hint">
+          {allClean(cd) ? 'Nichts fällig – alles sauber!' : emptyPlan(cd, budget) ?? 'Zieh „Haushaltsaufgaben“ in den Tag, dann wird geplant.'}
+          {!!cd?.due && ' Mehr Zeit oben, dann wird neu geplant.'}
+        </p>
       )}
       {isPlanned(cd) && <p class="note-small">{total} von {budget} Minuten verplant</p>}
       {cd && cd.extra.length > 0 && (

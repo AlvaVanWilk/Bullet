@@ -31,10 +31,11 @@ extension Snapshot {
         return RushQueue(queue: queue, tops: tops, waiting: open.filter { $0.pending != nil })
     }
 
-    /// Ranked ones first; the others important first, then by deadline, then as written.
+    /// By the place given by hand (from 1 on); without one, an important task comes before all of
+    /// these, any other after them. At the same place important first, then by deadline, then as written.
     private static func inQueue(_ a: Task, _ b: Task) -> Bool {
-        if let ra = a.rank, let rb = b.rank, ra != rb { return ra < rb }
-        if (a.rank == nil) != (b.rank == nil) { return a.rank != nil }
+        let place: (Task) -> Double = { $0.rank ?? ($0.important ? 0.5 : .infinity) }
+        if place(a) != place(b) { return place(a) < place(b) }
         if a.important != b.important { return a.important }
         if a.deadline != b.deadline {
             guard let da = a.deadline else { return false }
@@ -44,6 +45,35 @@ extension Snapshot {
         return byCreated(a, b)
     }
 
+    /// The rows of a day, with those ticked in a final spurt taken out and put together per
+    /// project (a single one stays a row). What was written into the day by hand stays there,
+    /// except on the day its project was finished: then all of it goes into the line.
+    public func foldRushDone(_ day: DayKey, _ rows: [DayRow]) -> (rows: [DayRow], groups: [RushGroup]) {
+        let live = Dictionary(projects.filter { !$0.deleted }.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
+        let written = Dictionary(entries.filter { !$0.deleted && $0.day == day }.map { ($0.taskId, $0) }, uniquingKeysWith: { _, b in b })
+        /// the project under whose line a row is folded
+        let project: (DayRow) -> Project? = { row in
+            // never fold away something still to do
+            guard row.item.state == .done, row.subs.allSatisfy({ $0.state == .done }) else { return nil }
+            let task = row.item.task
+            if let own = live[task.projectId ?? ""], let at = own.doneAt, Days.key(Date(timeIntervalSince1970: at / 1000)) == day { return own }
+            // (a deadline shown by itself has its entry, too, when it was ticked in the spurt)
+            guard let entry = row.item.entry ?? written[task.id], entry.retro else { return nil }
+            return live[entry.rush ?? task.projectId ?? ""]
+        }
+        var groups: [RushGroup] = []
+        var others: [(row: DayRow, project: String?)] = []
+        for row in rows {
+            let p = project(row)
+            others.append((row, p?.id))
+            guard let p else { continue }
+            if let i = groups.firstIndex(where: { $0.project.id == p.id }) { groups[i].rows.append(row) } else { groups.append(RushGroup(project: p, rows: [row])) }
+        }
+        groups.removeAll { $0.count < 2 }
+        let folded = Set(groups.map(\.id))
+        return (others.filter { $0.project.map { !folded.contains($0) } ?? true }.map(\.row), groups)
+    }
+
     /// Days left of the spurt, today included (1 = the last day; 0 or less: over).
     public static func rushDaysLeft(_ p: Project, _ today: DayKey) -> Int {
         guard let until = p.rush?.until else { return 0 }
@@ -51,11 +81,18 @@ extension Snapshot {
     }
 }
 
+/// What was ticked in the final spurt of a project on a day: one line of that day.
+public struct RushGroup: Identifiable, Equatable, Sendable {
+    public var project: Project
+    public var rows: [DayRow]
+    /// how many tasks, their parts included
+    public var count: Int { rows.reduce(0) { $0 + 1 + $1.subs.count } }
+    public var id: String { project.id }
+}
+
 enum Rush {
-    /// The place of a task written into the spurt now: with "!" to the front, otherwise at the end.
+    /// The place for a task written into the spurt now: with "!" the very front, otherwise none (the end).
     static func rankForNew(_ tops: [Task], important: Bool) -> Double? {
-        let ranks = tops.compactMap(\.rank)
-        if important { return (ranks.min() ?? 1) - 1 }
-        return ranks.max().map { $0 + 1 }
+        important ? min(1, tops.map { $0.rank ?? 1 }.min() ?? 1) - 1 : nil
     }
 }

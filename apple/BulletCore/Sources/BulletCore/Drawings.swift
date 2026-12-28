@@ -69,6 +69,20 @@ public enum Drawings {
         return Rough(seed: Rough.seed(of: seed ?? key), roughness: 0.35, bowing: 0.4, single: true).path(IconData.machines[key]!)
     }
 
+    /// The hourglass before what waits on someone (on 22 × 22, in the middle of it).
+    public static let waiting = Rough(seed: 11, roughness: 0.4).path(hourglass)
+    /// The small "i" of a task with a note: its lines, and its dot (on 12 × 16).
+    public static let note = SVGPath.stroke("M4.4 7.1c.8-.3 1.4-.4 1.9-.3l-.3 6.1M4.3 13.4c1.3-.2 2.6-.2 3.8 0")
+    public static let noteDot = Point(6.3, 3.2)
+    /// The paper clip of a task with a photo or a transfer (on 10 × 16).
+    public static let clip = SVGPath.stroke("M6.6 4.4v7.2a1.7 1.7 0 0 1-3.4 0V3.3a2.6 2.6 0 0 1 5.2 0v8.6a3.6 3.6 0 0 1-7.2 0V5.2")
+    /// The dumbbell of the training (on 24 × 24).
+    public static let dumbbell: [Stroke] = [
+        "M7.4 12.1c3-.2 6.1-.2 9.2 0",
+        "M4.5 8.6c-.1 2.3-.1 4.6 0 6.9M7.3 6.7c-.2 3.6-.2 7.1 0 10.6M16.7 6.6c.2 3.6.2 7.2 0 10.8M19.5 8.5c.1 2.4.1 4.7 0 7",
+        "M2.6 12c.6 0 1.2 0 1.9 0M19.5 12.1c.6 0 1.3 0 1.9-.1",
+    ].map(SVGPath.stroke)
+
     /// The house of the household (on 24 × 24).
     public static let house: [Stroke] = [
         "M5.9 10.2c-.1 3.2 0 6.4.1 9.6 4 .2 8 .2 12 0 .1-3.2.2-6.4.1-9.6",

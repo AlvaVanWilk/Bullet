@@ -60,10 +60,10 @@ export function Sidebar() {
   }, [dev.sidebarOpen]);
 
   function switchTo(tab: Tab) {
-    if (tab === front || swapping) return;
+    if (tab === front) return;
     const out = sheets.current[front];
     const into = sheets.current[tab];
-    if (!out || !into || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (swapping || !out || !into || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       device.set({ sidebarTab: tab });
       return;
     }
@@ -176,9 +176,10 @@ export function Sidebar() {
 let longPressedAt = 0;
 const justLongPressed = () => Date.now() - longPressedAt < 1500;
 
+// outside the drawing: a list drawn anew between down and up still stops it
+let timer: ReturnType<typeof setTimeout> | null = null;
 /** Hidden way into the archive: hold the "Master" tab. */
 function longPress(fn: () => void) {
-  let timer: ReturnType<typeof setTimeout> | null = null;
   const stop = () => { if (timer) clearTimeout(timer); timer = null; };
   return {
     onPointerDown: () => { stop(); timer = setTimeout(() => { longPressedAt = Date.now(); fn(); }, 900); },
@@ -387,6 +388,7 @@ function MasterList(props: { active: boolean }) {
       </ul>
       <ParkedLine />
       <NewLine
+        line="master"
         placeholder="Neue Aufgabe …"
         onEnter={(text) => {
           store.addTask(text);
@@ -478,7 +480,7 @@ function CategoryList() {
         })}
         {!cats.length && <li class="empty-hint">Zum Beispiel „Familie“ oder „Arbeit“. Tipp auf den Farbklecks, um die Farbe zu ändern.</li>}
       </ul>
-      <NewLine placeholder="Neue Kategorie …" onEnter={(name) => store.addCategory(name)} />
+      <NewLine line="categories" placeholder="Neue Kategorie …" onEnter={(name) => store.addCategory(name)} />
     </div>
   );
 }

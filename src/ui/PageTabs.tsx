@@ -42,7 +42,7 @@ export function PageTabs() {
         type="button"
         class={`page-tab tab-waiting ${view === 'waiting' ? 'on' : ''} ${chase ? 'calls' : ''}`}
         aria-current={view === 'waiting' ? 'page' : undefined}
-        aria-label={chase ? `Wartet: ${chase === 1 ? 'eins wartet' : `${chase} warten`} schon lange` : 'Wartet: was gerade bei anderen liegt'}
+        aria-label={chase ? `Wartet: ${chase === 1 ? 'eins' : chase} zum Nachhaken` : 'Wartet: was gerade bei anderen liegt'}
         title="Wartet"
         onClick={() => ui.set({ view: { kind: 'waiting' } })}
       >

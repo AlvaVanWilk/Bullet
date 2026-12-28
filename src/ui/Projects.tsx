@@ -5,7 +5,6 @@
 // the big icon, notes, all its tasks, and "Projekt abschließen". Name, icon
 // and colour are chosen on a note.
 
-import { RushControl } from './Rush';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { categoryColor, projectInk } from '../lib/colors';
@@ -15,21 +14,23 @@ import {
 } from '../lib/logic';
 import type { Area, Entry, Project, Task } from '../lib/model';
 import { store } from '../store/store';
+import { ColorWheel } from './ColorWheel';
 import { clickSuppressed, startDrag } from './drag';
+import { DrawPad } from './DrawPad';
+import { TextArea, useField, writeLines } from './fields';
 import { FollowRows, FollowToggle, useFolds, type Folds } from './Follow';
 import { useGridRows } from './gridRows';
+import { DogEar, IdeaSheet } from './Ideas';
 import { Bang, ClipMark, HandBox, hasClip, Hourglass, NoteMark, PendingWho, ScheduledDot, TaskText } from './ink';
 import { NewLine } from './NewLine';
-import { DogEar, IdeaSheet } from './Ideas';
-import { playPaperSlide } from './sound';
-import { ColorWheel } from './ColorWheel';
-import { DrawPad } from './DrawPad';
 import { blotLayers, boxInk, nameMark, NameDecor, ProjectDecor, ProjectDecorEnd, shades } from './ProjectDecor';
 import { FESTIVE_RED, festiveIcon, ICONS, OWN, ProjectIcon } from './ProjectIcon';
+import { RushControl } from './Rush';
+import { PickButton } from './Select';
+import { ShareButton } from './Share';
+import { playPaperSlide } from './sound';
 import { ui, useNow, useStore, useToday, useUi } from './state';
 import { AddLine } from './Suggest';
-import { ShareButton } from './Share';
-import { PickButton } from './Select';
 
 const rectOf = (el: EventTarget | null) => (el as HTMLElement).getBoundingClientRect();
 
@@ -105,7 +106,7 @@ export function ProjectLine(props: { project: Project; today: string; index: Map
         color={color && snap.settings.colorMode === 'text' ? color.ink : undefined}
         marker={color && snap.settings.colorMode === 'marker' ? color.marker : null}
       />
-      {p.doneAt == null && <span class="project-next" title="noch kein nächster Schritt">→ ?</span>}
+      {p.doneAt == null && <span class="project-next" title="kein nächster Schritt gesetzt">→ ?</span>}
       {p.doneAt == null && open.total > open.done && <span class="project-open">{open.total - open.done}</span>}
     </li>
   );
@@ -182,7 +183,7 @@ export function ProjectCard(props: { id: string; close: () => void }) {
           <h4 class="pslip-label">nächster Schritt</h4>
           {next
             ? <ul class="pslip-list" ref={nextRef}>{row(next)}{nextSubs.map((t) => row(t, true))}</ul>
-            : <p class="pslip-none">Noch keiner – tipp auf den Pfeil vor einer Aufgabe.</p>}
+            : <p class="pslip-none">Keiner gesetzt – tipp auf den Pfeil vor einer Aufgabe.</p>}
         </section>
       )}
       <ul class="pslip-list pslip-rest" ref={listRef}>
@@ -197,9 +198,9 @@ export function ProjectCard(props: { id: string; close: () => void }) {
             </Fragment>
           ) : null;
         })}
-        {!open.length && <li class="pslip-empty">{p.doneAt != null ? 'abgeschlossen' : 'Nichts mehr offen.'}</li>}
+        {!open.length && <li class="pslip-empty">{p.doneAt != null ? 'abgeschlossen' : 'Nichts offen.'}</li>}
       </ul>
-      {p.doneAt == null && <NewLine placeholder="Neue Aufgabe im Projekt …" onEnter={(text) => store.addTask(text, null, { projectId: p.id })} />}
+      {p.doneAt == null && <NewLine line={`slip|${p.id}`} placeholder="Neue Aufgabe im Projekt …" onEnter={(text) => store.addTask(text, null, { projectId: p.id })} />}
       <p class="pslip-hint">Zum Planen: Aufgabe gedrückt halten und in heute ziehen.</p>
     </div>
   );
@@ -268,7 +269,7 @@ export function ProjectList() {
               {p.doneAt == null && total > done && <span class="cat-count">{total - done}</span>}
               {/* nothing left to do in it: it can be finished right here */}
               {p.doneAt == null && isEmptyProject(snap, p.id) && (
-                <button type="button" class="proj-finish" onClick={() => store.finishProject(p.id, true)}>abschließen</button>
+                <button type="button" class="proj-finish" onClick={() => { if (!enterLines(p.id)) store.finishProject(p.id, true); }}>abschließen</button>
               )}
             </li>
           );
@@ -277,7 +278,7 @@ export function ProjectList() {
           <li class="empty-hint">Zum Beispiel „Gartenhaus“ oder „Umzug“. Tipp auf das Bild davor, um ein anderes zu wählen.</li>
         )}
       </ul>
-      <NewLine placeholder="Neues Projekt …" onEnter={(name) => store.addProject(name)} />
+      <NewLine line="projects" placeholder="Neues Projekt …" onEnter={(name) => store.addProject(name)} />
     </div>
   );
 }
@@ -365,8 +366,9 @@ export function ProjectView(props: { id: string; page?: 'ideas' }) {
         {p.doneAt == null && (
           <div class="proj-add">
             <AddLine
+              line={`project|${p.id}`}
               placeholder="Aufgabe …"
-              head="schon vorhanden – antippen, dann gehört sie zum Projekt:"
+              head="vorhanden – antippen, dann gehört sie zum Projekt:"
               find={(text) => projectSuggestions(snap, p.id, text, Date.now())}
               onTake={(t) => store.updateTask(t.id, { projectId: p.id })}
               onAdd={(text) => store.addTask(text, null, { projectId: p.id })}
@@ -574,7 +576,7 @@ function AreaGrid(props: { list: ListProps; areas: Area[]; now: number; done: nu
     <div class={`proj-areas ${drag ? 'sorting' : ''}`} ref={gridRef}>
       {shown.map((a) => {
         const rows = areaRows(snap, p.id, a.id, props.now);
-        const open = snap.tasks.filter((t) => !t.deleted && t.projectId === p.id && t.areaId === a.id && t.doneAt == null).length;
+        const open = snap.tasks.filter((t) => !t.deleted && t.projectId === p.id && t.areaId === a.id && t.doneAt == null && !t.parked).length;
         const editing = (e: MouseEvent) => {
           if (Date.now() < suppressClick.current) return;
           ui.set({ postIt: { kind: 'area', id: a.id, rect: rectOf(e.currentTarget) } });
@@ -595,19 +597,19 @@ function AreaGrid(props: { list: ListProps; areas: Area[]; now: number; done: nu
               seed={a.id}
               title={(
                 <button type="button" class="area-title" onPointerDown={(e) => hold(e, a)} onClick={editing} title="antippen: ändern · gedrückt halten: verschieben">
-                  {a.name}
+                  <span class="box-name">{a.name}</span>
                   {open > 0 && <span class="area-count">{open}</span>}
                 </button>
               )}
             >
               <ProjectTasks {...props.list} rows={rows} />
               {!rows.length && snap.tasks.some((t) => !t.deleted && t.projectId === p.id && t.areaId === a.id) && (
-                <p class="area-empty">nichts mehr offen</p>
+                <p class="area-empty">nichts offen</p>
               )}
               {/* a line of its own: written here, a task goes straight into this area */}
               {p.doneAt == null && (
                 <div class="area-add">
-                  <NewLine placeholder="Aufgabe …" onEnter={(text) => store.addTask(text, null, { projectId: p.id, areaId: a.id })} />
+                  <NewLine line={`area|${a.id}`} placeholder="Aufgabe …" onEnter={(text) => store.addTask(text, null, { projectId: p.id, areaId: a.id })} />
                 </div>
               )}
             </HandBox>
@@ -616,7 +618,7 @@ function AreaGrid(props: { list: ListProps; areas: Area[]; now: number; done: nu
       })}
       {p.doneAt == null && (
         <div class="area-new">
-          <NewLine placeholder="Neuer Bereich …" onEnter={(name) => store.addArea(p.id, name)} />
+          <NewLine line={`areas|${p.id}`} placeholder="Neuer Bereich …" onEnter={(name) => store.addArea(p.id, name)} />
         </div>
       )}
     </div>
@@ -627,11 +629,11 @@ function AreaGrid(props: { list: ListProps; areas: Area[]; now: number; done: nu
 export function AreaNote(props: { id: string; close: () => void }) {
   const snap = useStore();
   const area = snap.areas.find((a) => a.id === props.id && !a.deleted);
-  const [name, setName] = useState(area?.name ?? '');
+  const name = useField(area?.name ?? '', (v) => {
+    if (!v.trim()) return false;
+    store.renameArea(props.id, v);
+  });
   const [sure, setSure] = useState(false);
-  const latest = useRef(name);
-  latest.current = name;
-  useEffect(() => () => store.renameArea(props.id, latest.current), []);
   if (!area) return null;
   const ids = projectAreas(snap, area.projectId).map((a) => a.id);
   const at = ids.indexOf(area.id);
@@ -639,8 +641,7 @@ export function AreaNote(props: { id: string; close: () => void }) {
     <div class="note">
       <input
         class="note-text area-name"
-        value={name}
-        onInput={(e) => setName((e.target as HTMLInputElement).value)}
+        {...name.on}
         onKeyDown={(e) => { if (e.key === 'Enter') props.close(); }}
         aria-label="Name des Bereichs"
       />
@@ -689,36 +690,16 @@ export function AreaSelect(props: { task: Task }) {
   );
 }
 
-/**
- * A big blot of ink under the icon on the project page, with a few drops
- * beside it; a little different for each project.
- */
 /** The notes of a project, written on the page itself; kept while typing. */
 function ProjectNotes(props: { project: Project }) {
-  const [text, setText] = useState(props.project.note ?? '');
-  const latest = useRef(text);
-  latest.current = text;
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const save = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    const now = store.project(props.project.id);
-    if (now && (now.note ?? '') !== latest.current) store.updateProject(now.id, { note: latest.current });
-  };
-  useEffect(() => () => save(), []);
+  const note = useField(props.project.note ?? '', (v) => store.updateProject(props.project.id, { note: v }), 800);
   return (
-    <textarea
+    <TextArea
       maxLength={6000}
       class="proj-notes"
-      value={text}
-      rows={Math.max(2, text.split('\n').length + 1)}
+      rows={2}
+      {...note.on}
       placeholder="Worum geht es? Ziel, Ideen, was man wissen muss …"
-      onInput={(e) => {
-        setText((e.target as HTMLTextAreaElement).value);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(save, 800);
-      }}
-      onBlur={save}
       aria-label="Notizen zum Projekt"
     />
   );
@@ -728,16 +709,12 @@ function ProjectNotes(props: { project: Project }) {
 export function ProjectEditNote(props: { id: string; close: () => void }) {
   const snap = useStore();
   const p = store.project(props.id);
-  const [name, setName] = useState(p?.name ?? '');
+  const name = useField(p?.name ?? '', (v) => {
+    if (!v.trim()) return false;
+    store.updateProject(props.id, { name: v.trim() });
+  });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [drawing, setDrawing] = useState(false);
-  const latest = useRef(name);
-  latest.current = name;
-  useEffect(() => () => {
-    const now = store.project(props.id);
-    const clean = latest.current.trim();
-    if (now && clean && clean !== now.name) store.updateProject(now.id, { name: clean });
-  }, []);
   if (!p) return null;
   const ink = projectInk(p.color);
   // the colours of the other projects, to take again
@@ -775,9 +752,8 @@ export function ProjectEditNote(props: { id: string; close: () => void }) {
     <div class="note">
       <input
         class="note-text single"
-        value={name}
-        onInput={(e) => setName((e.target as HTMLInputElement).value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+        {...name.on}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         aria-label="Name des Projekts"
       />
       <div class="note-label">Bild</div>
@@ -820,7 +796,6 @@ export function ProjectEditNote(props: { id: string; close: () => void }) {
   );
 }
 
-/** In the note of a task: which project it belongs to. */
 /** The category a project belongs to: it stands on that category's page, and its new tasks take it on. */
 function ProjectCategorySelect(props: { project: Project }) {
   const snap = useStore();
@@ -845,6 +820,7 @@ function ProjectCategorySelect(props: { project: Project }) {
   );
 }
 
+/** In the note of a task: which project it belongs to. */
 export function ProjectSelect(props: { task: Task }) {
   const snap = useStore();
   const t = props.task;
@@ -863,15 +839,30 @@ export function ProjectSelect(props: { task: Task }) {
   );
 }
 
+const stillOpen = (id: string) => store.snapshot().tasks.filter((t) => !t.deleted && t.projectId === id && t.doneAt == null).length;
+
+/** Before a project is finished: what still stands on a line of its page is one of its tasks. How many are open then. */
+function enterLines(id: string): number {
+  writeLines(`project|${id}`, `slip|${id}`, ...projectAreas(store.snapshot(), id).map((a) => `area|${a.id}`));
+  return stillOpen(id);
+}
+
 /**
  * "Projekt abschließen": with tasks still open it asks once (they would leave the
  * master list with the project); finished, "wieder öffnen".
  */
 function FinishButton(props: { project: Project }) {
-  const snap = useStore();
+  useStore();
   const p = props.project;
-  const [sure, setSure] = useState(false);
-  const open = snap.tasks.filter((t) => !t.deleted && t.projectId === p.id && t.doneAt == null).length;
+  const open = stillOpen(p.id);
+  // how many were open when it asked: with another number, or after a while, it asks anew
+  const [asked, setAsked] = useState(0);
+  const sure = asked > 0 && asked === open;
+  useEffect(() => {
+    if (!asked) return;
+    const timer = setTimeout(() => setAsked(0), 8000);
+    return () => clearTimeout(timer);
+  }, [asked]);
   if (p.doneAt != null) {
     return <button type="button" class="note-btn" onClick={() => store.finishProject(p.id, false)}>wieder öffnen</button>;
   }
@@ -880,11 +871,13 @@ function FinishButton(props: { project: Project }) {
       type="button"
       class={`note-btn ${sure ? 'sure' : ''}`}
       onClick={() => {
-        if (open && !sure) { setSure(true); return; }
+        const left = enterLines(p.id);
+        if (left && !(sure && left === asked)) { setAsked(left); return; }
+        setAsked(0);
         store.finishProject(p.id, true);
       }}
     >
-      {sure ? `noch ${open} offen – trotzdem abschließen?` : 'Projekt abschließen'}
+      {sure ? `${open} offen – Projekt abschließen?` : 'Projekt abschließen'}
     </button>
   );
 }

@@ -55,6 +55,30 @@ public enum Words {
     }
 }
 
+extension Words {
+    /// A name out of the words of a task: "an Claude", "bei Oma" (for "wartet auf …").
+    public static func someone(in text: String) -> String? {
+        text.firstMatch(of: /\b(?:an|von|bei|für)\s+([A-ZÄÖÜ][\wäöüß-]+)/).map { String($0.1) }
+    }
+
+    /// What was dictated, as a task is written: "wichtig" in front is an "!", the full stop the
+    /// dictation puts at the end is none (as public/lib/bullet.php does it for the Kurzbefehl).
+    public static func spoken(_ text: String) -> String {
+        var s = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        var important = false
+        if let r = s.range(of: "wichtig", options: [.caseInsensitive, .anchored]) {
+            let rest = s[r.upperBound...]
+            if rest.first.map({ !$0.isLetter && !$0.isNumber }) ?? true {
+                important = true
+                s = String(rest.drop { ":,.! ".contains($0) })
+            }
+        }
+        if s.hasSuffix("."), !s.hasSuffix("..") { s.removeLast() }
+        s = s.trimmingCharacters(in: .whitespaces)
+        return important && !s.isEmpty ? "! \(s)" : s
+    }
+}
+
 public enum Ids {
     /// Only what Google Calendar allows in the id of an event (base32hex).
     private static let alphabet = Array("0123456789abcdefghijklmnopqrstuv")

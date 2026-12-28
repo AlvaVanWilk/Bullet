@@ -169,19 +169,30 @@ export function choreDayView(s: { choreDays: ChoreDay[]; choreTicks: ChoreTick[]
   return { ...(cd ?? { id: choreDayId(day), type: 'choreday', updatedAt: 0, day, items: [], extra: [], skipped: [] }), items, extra, planned: !!cd };
 }
 
+/** Whether a chore was done on a day: said so by itself or by its tick (either may have come from another device alone). */
+export const doneOnDay = (s: { choreTicks: ChoreTick[] }, c: Chore, day: DayKey) =>
+  c.lastDone === day || s.choreTicks.some((t) => !t.deleted && t.done && t.choreId === c.id && t.day === day);
+
 /** Whether the smart task planned the day (written into it). */
 export const isPlanned = (cd: ChoreDay | undefined | null) => !!cd && cd.planned !== false;
 
 /**
  * Whether the household of a day is done: everything in its plan ticked, or
  * nothing was due when it was planned (that is as good as done). Due but none
- * fitting the time (a free day) is not done: it is only nothing for today.
+ * fitting the time (a free day), or all of it left out, is not done: it is only
+ * nothing for today.
  */
 export function planDone(cd: ChoreDay | undefined | null): boolean {
   if (!isPlanned(cd)) return false;
-  return cd!.items.length ? cd!.items.every((i) => i.done) : !(cd!.due ?? 0);
+  return cd!.items.length ? cd!.items.every((i) => i.done) : allClean(cd);
 }
 
 /** Planned, nothing in the plan, and nothing was due: "alles sauber!". */
-export const allClean = (cd: ChoreDay | undefined | null) => isPlanned(cd) && !cd!.items.length && !(cd!.due ?? 0);
+export const allClean = (cd: ChoreDay | undefined | null) => isPlanned(cd) && !cd!.items.length && !(cd!.due ?? 0) && !cd!.skipped?.length;
+
+/** Planned, but nothing in the plan: why, in a few words (null: all clean, or something is in it). */
+export function emptyPlan(cd: ChoreDay | undefined | null, budget: number): string | null {
+  if (!isPlanned(cd) || cd!.items.length || allClean(cd)) return null;
+  return cd!.due ? `Heute passt nichts in die Zeit (${budget} Minuten).` : 'Für heute ist nichts eingeplant.';
+}
 

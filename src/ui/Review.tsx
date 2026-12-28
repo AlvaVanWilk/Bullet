@@ -1,43 +1,24 @@
 // Looking back on a week, at its end (from Sunday on, and in every week gone by):
 // a box under the last day, like a page one writes on Sunday evening. What got
 // done (and which projects moved), what stayed behind, the question of the week
-// to answer, what should come first next week (it then comes first on the note
-// "für heute"), and a free note. No numbers to count up, nothing to collect.
+// to answer, and a free note. No numbers to count up, nothing to collect.
 
-import { useEffect, useRef, useState } from 'preact/hooks';
 import { addDays, isoWeek, type DayKey } from '../lib/dates';
 import { reviewQuestion, weekLook } from '../lib/logic';
 import { store } from '../store/store';
+import { TextArea, useField } from './fields';
 import { HandBox } from './ink';
 import { ProjectIcon } from './ProjectIcon';
 import { useStore } from './state';
-
-/** A field that writes back when left (and a little after typing stops), like the post-its. */
-function useSaved(value: string, save: (v: string) => void) {
-  const [text, setText] = useState(value);
-  const latest = useRef(text);
-  latest.current = text;
-  const saved = useRef(value);
-  // changed on another device meanwhile, not here: take it
-  useEffect(() => { if (latest.current === saved.current) setText(value); saved.current = value; }, [value]);
-  const flush = () => { if (latest.current !== saved.current) { saved.current = latest.current; save(latest.current); } };
-  useEffect(() => {
-    const timer = setTimeout(flush, 900);
-    return () => clearTimeout(timer);
-  }, [text]);
-  useEffect(() => () => flush(), []);
-  return { text, setText, flush };
-}
 
 export function WeekReview(props: { monday: DayKey; today: DayKey }) {
   const snap = useStore();
   const review = store.review(props.monday);
   const look = weekLook(snap, props.monday);
   const question = review?.question || reviewQuestion(props.monday);
-  const answer = useSaved(review?.answer ?? '', (v) => store.updateReview(props.monday, { answer: v, question }));
-  const note = useSaved(review?.note ?? '', (v) => store.updateReview(props.monday, { note: v }));
+  const answer = useField(review?.answer ?? '', (v) => store.updateReview(props.monday, { answer: v, question }), 900);
+  const note = useField(review?.note ?? '', (v) => store.updateReview(props.monday, { note: v }), 900);
   const shownDone = look.done.slice(0, 10);
-  const rows = (v: string) => Math.min(8, Math.max(2, v.split('\n').length + 1));
 
   return (
     <section class="week-review" aria-label={`Rückschau KW ${isoWeek(props.monday)}`}>
@@ -50,7 +31,7 @@ export function WeekReview(props: { monday: DayKey; today: DayKey }) {
                 {shownDone.map((t) => <li key={t.id}><span class="rv-tick" aria-hidden="true">✓</span>{t.text}</li>)}
                 {look.done.length > shownDone.length && <li class="rv-more">und noch {look.done.length - shownDone.length} mehr</li>}
               </ul>
-            ) : <p class="review-quiet">Diese Woche war eher still. Auch gut.</p>}
+            ) : <p class="review-quiet">In dieser Woche ist nichts abgehakt.</p>}
             {look.projects.length > 0 && (
               <p class="review-projects">
                 vorangekommen:{' '}
@@ -71,27 +52,11 @@ export function WeekReview(props: { monday: DayKey; today: DayKey }) {
           <div class="review-col">
             <label class="review-question">
               <span class="review-ask">{question}</span>
-              <textarea
-                class="review-write"
-                value={answer.text}
-                rows={rows(answer.text)}
-                maxLength={6000}
-                placeholder="…"
-                onInput={(e) => answer.setText((e.target as HTMLTextAreaElement).value)}
-                onBlur={answer.flush}
-              />
+              <TextArea class="review-write" rows={2} maxLength={6000} placeholder="…" {...answer.on} />
             </label>
             <label class="review-question">
               <span class="review-ask">Was sonst noch zur Woche?</span>
-              <textarea
-                class="review-write"
-                value={note.text}
-                rows={rows(note.text)}
-                maxLength={6000}
-                placeholder="…"
-                onInput={(e) => note.setText((e.target as HTMLTextAreaElement).value)}
-                onBlur={note.flush}
-              />
+              <TextArea class="review-write" rows={2} maxLength={6000} placeholder="…" {...note.on} />
             </label>
           </div>
         </div>

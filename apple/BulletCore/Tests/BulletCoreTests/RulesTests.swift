@@ -90,16 +90,23 @@ private func perform(_ op: String, _ args: [JSON], _ s: Store) {
     }
 }
 
+private func row(_ r: DayRow) -> JSON {
+    .object(Fields([
+        ("id", .string(r.item.task.id)), ("kind", .string(r.item.kind.rawValue)), ("state", .string(r.item.state.rawValue)),
+        ("subs", .array(r.subs.map { .string("\($0.task.id) \($0.state.rawValue)") })),
+    ]))
+}
+
 private func compare(_ snap: Snapshot, _ views: Fields, today: DayKey, now: Double, _ what: Comment) {
     for (day, want) in views["days"]!.fields!.all.map({ ($0.key, $0.value.fields!) }) {
-        let rows = snap.dayRows(day, today: today)
-        let got = rows.map { r in
-            JSON.object(Fields([
-                ("id", .string(r.item.task.id)), ("kind", .string(r.item.kind.rawValue)), ("state", .string(r.item.state.rawValue)),
-                ("subs", .array(r.subs.map { .string("\($0.task.id) \($0.state.rawValue)") })),
-            ])).text
+        let all = snap.dayRows(day, today: today)
+        let (rows, groups) = snap.foldRushDone(day, all)
+        #expect(rows.map { row($0).text } == want["rows"]!.array!.map(\.text), "\(what), \(day)")
+        let folded = groups.map { g in
+            JSON.object(Fields([("id", .string(g.id)), ("count", JSON(g.count)), ("rows", .array(g.rows.map(row)))])).text
         }
-        #expect(got == want["rows"]!.array!.map(\.text), "\(what), \(day)")
+        #expect(folded == want["folded"]!.array!.map(\.text), "\(what), \(day)")
+        #expect(snap.dayFinished(all) == want.bool("finished"), "\(what), \(day)")
         #expect(snap.specials(on: day).map(\.id) == strings(want["specials"]), "\(what), \(day)")
         let cd = snap.choreDay(day)
         let chores = want["chores"]?.fields
@@ -128,15 +135,20 @@ private func compare(_ snap: Snapshot, _ views: Fields, today: DayKey, now: Doub
     let training = views["training"]!.array!.map { $0.fields! }
     #expect(snap.liveExercises.map(\.id) == training.map { $0.string("id")! }, "\(what)")
     for (e, want) in zip(snap.liveExercises, training) {
-        let rest = snap.rest(of: e, today: today)
-        #expect(rest.state.rawValue == want.string("rest"), "\(what)")
-        #expect(rest.daysLeft == Int(want.number("left")!), "\(what)")
-        #expect(rest.since == want.number("since").map { Int($0) }, "\(what)")
-        let aim = snap.aim(for: e)
-        #expect(aim.weight == want.number("weight"), "\(what)")
-        #expect(aim.reps == want.number("reps"), "\(what)")
-        #expect(aim.sets == Int(want.number("sets")!), "\(what)")
+        let rest: (String?) -> String = { without in
+            let r = snap.rest(of: e, today: today, without: without)
+            return JSON.array([.string(r.state.rawValue), JSON(r.daysLeft), r.since.map { JSON($0) } ?? .null]).text
+        }
+        let aim: (DayKey?) -> String = { before in
+            let a = snap.aim(for: e, before: before)
+            return JSON.array([a.weight.map { JSON($0) } ?? .null, JSON(a.reps), JSON(a.sets)]).text
+        }
+        #expect(rest(nil) == want["rest"]!.text, "\(what)")
+        #expect(rest(snap.lifts(of: e.id).last { $0.day == today }?.id) == want["restBefore"]!.text, "\(what)")
+        #expect(aim(nil) == want["aim"]!.text, "\(what)")
+        #expect(aim(today) == want["aimBefore"]!.text, "\(what)")
         #expect([Training.step(e, 40), Training.step(e, 100)] == want["step"]!.array!.map { $0.number! }, "\(what)")
     }
+    #expect(snap.pendingNames == strings(views["names"]), "\(what)")
     #expect(snap.deadlinesAhead(from: today).map(\.id) == strings(views["deadlines"]), "\(what)")
 }

@@ -1,17 +1,19 @@
 // Tasks that come after others. In the lists a small hand-drawn arrow that
 // turns down next to a task folds out what waits right after it, indented;
-// those have arrows of their own for the next level. Never remembered, always folded at first. On the post-it: what comes after this
-// task, and what it comes after.
+// those have arrows of their own for the next level. Never remembered, always
+// folded at first. On the post-it: what comes after this task, and what it
+// comes after.
 
 import { Fragment } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { categoryColor } from '../lib/colors';
 import { followSuggestions, type FollowUp } from '../lib/logic';
 import type { Task } from '../lib/model';
 import { store } from '../store/store';
+import { atOnce } from './fields';
 import { FoldMark, TaskText, TurnMark } from './ink';
 import { ui, useStore } from './state';
-import { movePick, SuggestList } from './Suggest';
+import { NoteLine } from './Suggest';
 
 const openNote = (id: string, el: HTMLElement) =>
   ui.set({ postIt: { kind: 'task', id, rect: el.getBoundingClientRect() } });
@@ -135,24 +137,14 @@ export function FollowSection(props: { task: Task }) {
   const snap = useStore();
   const task = props.task;
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const [pick, setPick] = useState(-1);
-  const latest = useRef(text);
-  latest.current = text;
-  // as everywhere on the post-its, what was written counts when the note goes away
-  useEffect(() => () => { if (latest.current.trim()) store.addFollowUp(task.id, latest.current); }, []);
 
   const next = snap.tasks
     .filter((t) => !t.deleted && t.after?.includes(task.id))
     .sort((a, b) => a.createdAt - b.createdAt);
   const before = (task.after ?? []).map((id) => store.task(id)).filter((t): t is Task => !!t && !t.deleted);
-  const found = followSuggestions(snap, task.id, text);
-  const done = () => { setText(''); setPick(-1); };
-  const create = () => { if (store.addFollowUp(task.id, text)) done(); };
-  const take = (t: Task) => { store.linkFollowUp(task.id, t.id); done(); };
 
   if (!open && !next.length && !before.length) {
-    return <button type="button" class="pay-open" onClick={() => setOpen(true)}>↳ Folgeaufgabe</button>;
+    return <button type="button" class="pay-open" onClick={() => atOnce(() => setOpen(true))}>↳ Folgeaufgabe</button>;
   }
 
   const item = (t: Task, unlink: () => void, hook: boolean) => (
@@ -175,30 +167,15 @@ export function FollowSection(props: { task: Task }) {
       {next.length > 0 && (
         <ul class="follow-list">{next.map((k) => item(k, () => store.unlinkFollowUp(task.id, k.id), true))}</ul>
       )}
-      <input
-        class="prep-new"
-        value={text}
+      <NoteLine
+        line={`after|${task.id}`}
+        autoFocus={open}
         placeholder={next.length ? 'noch eine Folgeaufgabe …' : 'Was kommt danach?'}
-        enterKeyHint="enter"
-        autoComplete="off"
-        onInput={(e) => { setText((e.target as HTMLInputElement).value); setPick(-1); }}
-        onKeyDown={(e) => {
-          if (movePick(e, found.length, setPick)) return;
-          if (e.key === 'Escape') { done(); (e.currentTarget as HTMLInputElement).blur(); return; }
-          if (e.key !== 'Enter' || e.isComposing) return;
-          e.preventDefault();
-          if (pick >= 0 && found[pick]) take(found[pick]);
-          else create();
-        }}
-        aria-label="Folgeaufgabe"
-      />
-      <SuggestList
-        text={text}
-        found={found}
-        pick={pick}
-        head="schon da – antippen, dann kommt sie danach:"
-        onNew={create}
-        onTake={take}
+        label="Folgeaufgabe"
+        head="in der Liste – antippen, dann kommt sie danach:"
+        find={(text) => followSuggestions(snap, task.id, text)}
+        onAdd={(text) => store.addFollowUp(task.id, text)}
+        onTake={(t) => store.linkFollowUp(task.id, t.id)}
       />
     </div>
   );

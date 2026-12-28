@@ -107,14 +107,15 @@ public final class Store {
     public func addTask(_ text: String, projectId: String? = nil) -> Task? {
         let read = Words.readBang(text)
         guard !read.text.isEmpty else { return nil }
-        // written into a project: it takes the project's category
-        let category = live(projectId, "project")?.fields.string("categoryId")
+        // written into a project: it takes the project's category (deleted meanwhile: it stands in the list)
+        let project = live(projectId, "project")
+        let category = project?.fields.string("categoryId")
         var fields: [(String, JSON)] = [
             ("id", .string(newId())), ("type", .string("task")), ("updatedAt", JSON(0)), ("text", .string(read.text)),
             ("categoryId", JSON(category)), ("important", .bool(read.important)), ("deadline", .null),
             ("createdAt", JSON(now())), ("doneAt", .null), ("doneDay", .null),
         ]
-        if let projectId { fields.append(("projectId", .string(projectId))) }
+        if let project { fields.append(("projectId", .string(project.id))) }
         return Task(create(fields))
     }
 
@@ -141,12 +142,13 @@ public final class Store {
         all.contains { $0.type == "entry" && !$0.deleted && $0.fields.string("taskId") == taskId && $0.fields.string("day") == day }
     }
 
-    private func putEntry(_ taskId: String, _ day: DayKey, retro: Bool) {
+    private func putEntry(_ taskId: String, _ day: DayKey, retro: Bool, rush: String? = nil) {
         var fields: [(String, JSON)] = [
             ("id", .string(Ids.entry(taskId, day))), ("type", .string("entry")), ("updatedAt", JSON(0)),
             ("taskId", .string(taskId)), ("day", .string(day)), ("createdAt", JSON(now())),
         ]
         if retro { fields.append(("retro", .bool(true))) }
+        if let rush { fields.append(("rush", .string(rush))) }
         _ = create(fields)
     }
 
@@ -179,7 +181,11 @@ public final class Store {
     /// there, it leaves the day again.
     public func done(_ taskId: String, on day: DayKey) {
         guard let r = live(taskId, "task"), r.fields.number("doneAt") == nil else { return }
-        if !stands(taskId, in: day) { putEntry(taskId, day, retro: true) }
+        if !stands(taskId, in: day) {
+            // ticked in a final spurt: in the day such ones are folded into one line
+            let project = live(r.fields.string("projectId"), "project").map(Project.init)
+            putEntry(taskId, day, retro: true, rush: project?.rush == nil ? nil : project?.id)
+        }
         toggleDone(taskId, on: day)
     }
 
@@ -249,7 +255,9 @@ public final class Store {
         } else {
             pending = .object(Fields([("who", .string(name)), ("since", JSON(now()))]))
         }
-        put(r, [("pending", pending), ("byParent", .null)])
+        // (the name is offered again, also when nothing lies with them any more)
+        let named: [(String, JSON)] = name.isEmpty ? [] : [("waitedOn", .object(Fields([("who", .string(name)), ("at", JSON(now()))])))]
+        put(r, [("pending", pending), ("byParent", .null)] + named)
     }
 
     public enum Settling: String, Sendable { case done, pending, open }
@@ -293,8 +301,10 @@ public final class Store {
         let stored = live(id, "choreday")
         let cd = stored.map(ChoreDay.init)
         let skipped = cd?.skipped ?? []
+        let view = snap.choreDay(day)
+        // (what was done besides is not planned once more)
         let items = Chores.plan(snap.chores, day, budget: Chores.budget(snap.settings, day, cd),
-                                keep: (snap.choreDay(day)?.items ?? []).filter(\.done), skipped: skipped)
+                                keep: (view?.items ?? []).filter(\.done), skipped: skipped + (view?.extra ?? []).map(\.choreId))
         let due = Chores.due(snap.chores, day).filter { !skipped.contains($0.id) }.count
         let base = stored ?? Record(Fields([
             ("id", .string(id)), ("type", .string("choreday")), ("updatedAt", JSON(0)), ("day", .string(day)),

@@ -2,7 +2,8 @@
 // devices. Without a server (preview, development) the app runs on its own.
 
 import { inApp, offerToApp, tellApp } from './native';
-import { readLocal, writeLocal } from './store/local';
+import { clearPhotos, unsentPhotos, uploadPending } from './photos';
+import { begunWords, forgetDrafts, readLocal, writeLocal } from './store/local';
 import { store } from './store/store';
 
 export interface User {
@@ -126,6 +127,8 @@ export async function connect(fromApp?: { ticket: string; secret: string }): Pro
     if (known) {
       void tellApp({ kind: 'signedIn' });
       startSyncLoop();
+    } else {
+      askAgainSoon();
     }
     return;
   }
@@ -133,7 +136,12 @@ export async function connect(fromApp?: { ticket: string; secret: string }): Pro
     // The data on this device belongs to whoever signed in last (kept even when that session ran out):
     // someone else signing in starts from an empty page and never sees or takes over that data.
     const owner = readLocal<string | null>('owner', known?.email ?? null);
-    if (owner ? owner !== status.user.email : !store.isEmpty()) await store.clear();
+    if (owner ? owner !== status.user.email : !store.isEmpty()) {
+      // (in the app the page of the one before is still open: it starts anew, and nothing begun on it
+      // gets into the journal of the next one)
+      if (fromApp) { location.reload(); return; }
+      await clearDevice();
+    }
     writeLocal('owner', status.user.email);
     writeLocal('user', status.user);
     void navigator.storage?.persist?.().catch(() => {});
@@ -144,6 +152,24 @@ export async function connect(fromApp?: { ticket: string; secret: string }): Pro
   } else {
     setState({ mode: 'signedOut', configured: !!status.configured, note });
   }
+}
+
+/** The first start on a device without a connection: asked again until the server answers. */
+function askAgainSoon() {
+  const again = () => {
+    clearTimeout(timer);
+    removeEventListener('online', again);
+    if (state.mode === 'signedOut' && state.offline) void connect();
+  };
+  const timer = setTimeout(again, 8000);
+  addEventListener('online', again);
+}
+
+/** Nothing of whoever was signed in here stays on the device. */
+async function clearDevice(): Promise<void> {
+  forgetDrafts();
+  await store.clear();
+  await clearPhotos();
 }
 
 export function signIn(hint?: string) {
@@ -157,9 +183,15 @@ export function signIn(hint?: string) {
 
 export async function signOut(): Promise<void> {
   await syncNow();
-  // what could not be sent yet would be gone with the local data
-  const unsent = store.pendingChanges().length;
-  if (unsent && !confirm(`${unsent === 1 ? 'Eine Änderung ist' : `${unsent} Änderungen sind`} noch nicht abgeglichen (kein Netz?). Trotzdem abmelden? Sie gehen dann verloren.`)) return;
+  await uploadPending();
+  // what could not be sent yet, or stands begun on a line, would be gone with the local data
+  const unsent = store.pendingChanges().length + unsentPhotos();
+  const begun = begunWords();
+  const lost = [
+    unsent && `${unsent === 1 ? 'Eine Änderung ist' : `${unsent} Änderungen sind`} noch nicht abgeglichen (kein Netz?).`,
+    begun.length && `Angefangen und nicht eingetragen: ${begun.map((t) => `„${t}“`).join(', ')}.`,
+  ].filter(Boolean);
+  if (lost.length && !confirm(`${lost.join('\n')}\nTrotzdem abmelden? Das geht dann verloren.`)) return;
   try {
     await api('logout');
   } catch {
@@ -167,7 +199,7 @@ export async function signOut(): Promise<void> {
   }
   writeLocal('user', null);
   writeLocal('owner', null);
-  await store.clear();
+  await clearDevice();
   void tellApp({ kind: 'signedOut' });
   setState({ mode: 'signedOut', configured: true, note: null });
 }
@@ -179,7 +211,7 @@ offerToApp({
     if (state.mode === 'signedOut') setState({ ...state, note });
   },
   sync: () => void syncNow(),
-  apply: (records) => store.applyRemote(records),
+  apply: (records) => { store.applyRemote(records); store.lookElsewhere(); },
 });
 
 // --- sync ----------------------------------------------------------------------
@@ -278,6 +310,7 @@ async function runSync(): Promise<void> {
       if (pending.length > sent.length) syncAgain = true;
       if (state.mode === 'signedIn' && state.offline) setState({ ...state, offline: false });
     } while (syncAgain);
+    store.lookElsewhere();
     if (any) void tellApp({ kind: 'synced' });
     if (any || Date.now() - lastTold >= POLL_MS - 500) {
       lastTold = Date.now();

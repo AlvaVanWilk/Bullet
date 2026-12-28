@@ -1,18 +1,21 @@
 // Sharing a task, or a whole list (an area, a project, a day, a category, what
 // waits on someone): a small window with what goes along (subtasks, done ones
-// too, notes, photos), a preview of how it looks, and below "als Bild" or "als PDF". The pictures are drawn on a canvas like a page of the
-// journal; the PDF holds one A4 page per picture (lib/pdf.ts). The iPad's
-// share menu then sends them on (to Claude, by mail, to Files, to print).
+// too, notes, photos), a preview of how it looks, and below "als Bild" or "als
+// PDF". The pictures are drawn on a canvas like a page of the journal; the PDF
+// holds one A4 page per picture (lib/pdf.ts). The iPad's share menu then sends
+// them on (to Claude, by mail, to Files, to print).
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { choreDayView } from '../lib/chores';
 import { dayKey, MONTHS, parseDay, weekdayName, type DayKey } from '../lib/dates';
 import { handFont } from '../lib/fonts';
-import { categoryTasks, dayItems, isSubtask, nestDayItems, pendingGroups, projectAreas, type BoxState, type Snapshot } from '../lib/logic';
+import { categoryTasks, dayRows, isSubtask, pendingGroups, projectAreas, type BoxState, type Snapshot } from '../lib/logic';
 import { makePdf } from '../lib/pdf';
-import type { Task } from '../lib/model';
+import type { ChoreItem, Task } from '../lib/model';
+import { inApp, tellApp } from '../native';
 import { photoBlob } from '../photos';
 import { store } from '../store/store';
-import { currentDay, ui, useStore, useUi } from './state';
+import { currentDay, ui, useEsc, useStore, useUi } from './state';
 
 const W = 1240; // A4 at 150 dpi
 const PAGE_H = 1754;
@@ -31,7 +34,7 @@ type Block =
   | { kind: 'title'; lines: string[]; h: number }
   | { kind: 'meta'; text: string; h: number }
   | { kind: 'heading'; text: string; h: number }
-  | { kind: 'task'; task: Task; state: Mark; lines: string[]; indent: number; h: number }
+  | { kind: 'task'; who?: string; state: Mark; lines: string[]; indent: number; h: number }
   | { kind: 'note'; lines: string[]; indent: number; h: number }
   | { kind: 'photo'; imgs: { img: ImageBitmap; w: number; h: number }[]; h: number; indent: number }
   | { kind: 'gap'; h: number };
@@ -62,7 +65,9 @@ const markOf = (t: Task, state?: BoxState): Mark =>
     : state === 'dropped' || state === 'migrated' || state === 'pending' ? state
     : t.doneAt != null ? 'done' : t.pending ? 'pending' : 'open';
 
-interface Row { task: Task; mark: Mark; indent: number; row: boolean }
+/** A line with its box; without a task it is a chore (`row: false`: only its note and photos, its name is the heading). */
+interface Row { text: string; task?: Task; mark: Mark; indent: number; row: boolean }
+const taskRow = (task: Task, indent = 0, state?: BoxState): Row => ({ text: task.text, task, mark: markOf(task, state), indent, row: true });
 interface Spec {
   title: string;
   meta: string;
@@ -124,41 +129,47 @@ export function longDay(day: string): string {
 
 // --- what goes along -----------------------------------------------------------------------
 
+const byMade = (a: Task, b: Task) => a.createdAt - b.createdAt;
+
 /** All parts of a task for sharing, in the order written: also those waiting for another, and those done long ago. */
-export function allSubtasks(s: Snapshot, parentId: string): Task[] {
+function allSubtasks(s: Snapshot, parentId: string, opts: Options): Task[] {
   const sub = isSubtask(s);
-  return s.tasks.filter((t) => !t.deleted && t.parentId === parentId && sub(t)).sort((a, b) => a.createdAt - b.createdAt);
+  return s.tasks.filter((t) => !t.deleted && t.parentId === parentId && !t.parked && sub(t) && (opts.done || t.doneAt == null)).sort(byMade);
 }
 
-/** Tasks as rows, each with its subtasks under it (as chosen). */
+/**
+ * Tasks as rows, each with its subtasks under it (as chosen). A subtask given without its
+ * task (that one is done, or lies elsewhere) stands on a row of its own.
+ */
 function rowsOf(tasks: Task[], opts: Options): Row[] {
   const s = store.snapshot();
-  return tasks.flatMap((t) => [
-    { task: t, mark: markOf(t), indent: 0, row: true },
-    ...(opts.subtasks ? allSubtasks(s, t.id).filter((x) => opts.done || x.doneAt == null) : []).map((x) => ({ task: x, mark: markOf(x), indent: SUB, row: true })),
+  const sub = isSubtask(s);
+  const shown = tasks.filter((t) => !t.smart && (opts.done || t.doneAt == null));
+  const ids = new Set(shown.map((t) => t.id));
+  return shown.filter((t) => !(sub(t) && ids.has(t.parentId!))).flatMap((t) => [
+    taskRow(t),
+    ...(opts.subtasks ? allSubtasks(s, t.id, opts) : []).map((x) => taskRow(x, SUB)),
   ]);
 }
-
-const byMade = (a: Task, b: Task) => a.createdAt - b.createdAt;
 
 /** What a share holds, as it is chosen now. */
 function specOf(what: ShareWhat, opts: Options): Spec | null {
   const s = store.snapshot();
-  const sub = isSubtask(s);
   const today = currentDay();
   const when = longDay(today);
-  const keep = (t: Task) => !t.deleted && !t.smart && !sub(t) && (opts.done || t.doneAt == null);
+  // what is in the beach chair stands on no page: it does not go along
+  const inProject = (projectId: string) => s.tasks.filter((t) => !t.deleted && !t.parked && t.projectId === projectId).sort(byMade);
   if (what.kind === 'task') {
     const task = store.task(what.id);
     if (!task) return null;
     const project = store.project(task.projectId);
     const area = project && task.areaId ? projectAreas(s, project.id).find((a) => a.id === task.areaId) : undefined;
-    const subs = opts.subtasks ? allSubtasks(s, task.id).filter((t) => opts.done || t.doneAt == null) : [];
+    const subs = opts.subtasks ? allSubtasks(s, task.id, opts) : [];
     return {
       title: task.text,
       meta: [project ? `Projekt ${project.name}` : '', area ? `Bereich ${area.name}` : '', when].filter(Boolean).join(' · '),
       // the task itself is the heading: its note and photos come first, then its parts
-      sections: [{ rows: [{ task, mark: markOf(task), indent: 0, row: false }, ...subs.map((t) => ({ task: t, mark: markOf(t), indent: SUB, row: true }))] }],
+      sections: [{ rows: [{ ...taskRow(task), row: false }, ...subs.map((t) => taskRow(t, SUB))] }],
       name: task.text,
     };
   }
@@ -166,36 +177,44 @@ function specOf(what: ShareWhat, opts: Options): Spec | null {
     const r = store.records.get(what.id);
     if (r?.type !== 'area' || r.deleted) return null;
     const project = store.project(r.projectId);
-    const tasks = s.tasks.filter((t) => t.projectId === r.projectId && t.areaId === r.id && keep(t)).sort(byMade);
+    const tasks = inProject(r.projectId).filter((t) => t.areaId === r.id);
     return { title: r.name, meta: [project ? `Projekt ${project.name}` : '', when].filter(Boolean).join(' · '), sections: [{ rows: rowsOf(tasks, opts) }], name: `${project?.name ?? ''} ${r.name}` };
   }
   if (what.kind === 'project') {
     const project = store.project(what.id);
     if (!project) return null;
-    const tasks = s.tasks.filter((t) => t.projectId === project.id && keep(t)).sort(byMade);
+    const tasks = inProject(project.id);
     const areas = projectAreas(s, project.id);
     const sections = areas.map((a) => ({ heading: a.name, rows: rowsOf(tasks.filter((t) => t.areaId === a.id), opts) })).filter((x) => x.rows.length);
-    const loose = tasks.filter((t) => !t.areaId || !areas.some((a) => a.id === t.areaId));
-    if (loose.length) sections.push({ heading: areas.length ? 'Ohne Bereich' : undefined, rows: rowsOf(loose, opts) } as { heading: string; rows: Row[] });
+    const loose = rowsOf(tasks.filter((t) => !t.areaId || !areas.some((a) => a.id === t.areaId)), opts);
+    if (loose.length) sections.push({ heading: areas.length ? 'Ohne Bereich' : undefined, rows: loose } as { heading: string; rows: Row[] });
     return { title: project.name, meta: `Projekt · ${when}`, note: project.note?.trim() || undefined, sections, name: project.name };
   }
   if (what.kind === 'day') {
-    // the day as it stands: its boxes as they are (done, left, moved on), its subtasks under their task
-    const rows = nestDayItems(s, dayItems(s, what.day, today)).flatMap(({ item, subs }) => [
-      { task: item.task, mark: markOf(item.task, item.state), indent: 0, row: true },
-      ...subs.map((x) => ({ task: x.task, mark: markOf(x.task, x.state), indent: SUB, row: true })),
+    // the day as it stands: its boxes as they are (done, left, moved on), under a task its subtasks, under the household its chores
+    const cd = choreDayView(s, what.day);
+    const chore = (i: ChoreItem, indent: number): Row[] => {
+      const c = store.records.get(i.choreId);
+      const mark = i.done ? 'done' : what.day < today ? 'dropped' : 'open';
+      return c?.type === 'chore' ? [{ text: `${c.name} · ${i.minutes} Min`, mark, indent, row: true }] : [];
+    };
+    const rows: Row[] = dayRows(s, what.day, today).flatMap(({ item, parts }) => [
+      taskRow(item.task, 0, item.state),
+      ...parts.map((x) => taskRow(x.task, SUB, x.state)),
+      ...(item.task.smart ? (cd?.items ?? []).flatMap((i) => chore(i, SUB)) : []),
     ]);
+    rows.push(...(cd?.extra ?? []).flatMap((i) => chore(i, 0)));
     const d = parseDay(what.day);
     return { title: `${weekdayName(what.day)}, ${longDay(what.day)}`, meta: `Tag · KW ${weekOf(d)}`, sections: [{ rows }], name: `Tag ${what.day}` };
   }
   if (what.kind === 'category') {
     const cat = store.records.get(what.id);
     if (cat?.type !== 'category' || cat.deleted) return null;
-    const tasks = categoryTasks(s, cat.id, Date.now()).filter(keep);
+    const tasks = categoryTasks(s, cat.id, Date.now());
     return { title: cat.name, meta: `Kategorie · ${when}`, sections: [{ rows: rowsOf(tasks, opts) }], name: cat.name };
   }
   const group = pendingGroups(s).find((g) => g.who.toLowerCase() === what.who.toLowerCase());
-  const tasks = (group?.tasks ?? []).filter((t) => !t.deleted && !sub(t)).sort(byMade);
+  const tasks = (group?.tasks ?? []).sort(byMade);
   return { title: `Wartet auf ${what.who}`, meta: when, sections: [{ rows: rowsOf(tasks, opts) }], name: `Wartet auf ${what.who}` };
 }
 
@@ -236,17 +255,17 @@ async function layout(spec: Spec, opts: Options, photos: Map<string, ImageBitmap
       if (r.row) {
         if (i > 0) blocks.push({ kind: 'gap', h: r.indent ? 6 : 14 });
         c.font = `${TASK}px ${hand}`;
-        const lines = wrap(t.text, CONTENT - r.indent - BOX, (x) => c.measureText(x).width);
-        blocks.push({ kind: 'task', task: t, state: r.mark, lines, indent: r.indent, h: lines.length * TASK_LINE });
+        const lines = wrap(r.text, CONTENT - r.indent - BOX, (x) => c.measureText(x).width);
+        blocks.push({ kind: 'task', who: t?.pending?.who, state: r.mark, lines, indent: r.indent, h: lines.length * TASK_LINE });
       }
-      if (opts.notes && t.note?.trim()) {
+      if (opts.notes && t?.note?.trim()) {
         c.font = `${NOTE}px ${CLEAN}`;
         const lines = wrap(t.note.trim(), CONTENT - r.indent - BOX, (x) => c.measureText(x).width);
         blocks.push({ kind: 'note', lines, indent: r.indent + BOX, h: lines.length * NOTE_LINE + 8 });
       }
       if (opts.photos) {
         const imgs: ImageBitmap[] = [];
-        for (const id of t.photos ?? []) {
+        for (const id of t?.photos ?? []) {
           if (!photos.has(id)) {
             const blob = await photoBlob(id).catch(() => null);
             photos.set(id, blob ? await createImageBitmap(blob).catch(() => null) : null);
@@ -353,12 +372,12 @@ function draw(page: Block[], height: number, foot: string): HTMLCanvasElement {
           c.fillRect(x + BOX, ly - 12, c.measureText(line).width, 3);
         }
       });
-      if (b.task.pending && b.state === 'pending') {
+      if (b.who && b.state === 'pending') {
         const last = b.lines[b.lines.length - 1];
         const lx = x + BOX + c.measureText(last).width + 14;
         c.fillStyle = SOFT;
         c.font = `22px ${CLEAN}`;
-        c.fillText(`wartet auf ${b.task.pending.who}`, lx, y + 38 + (b.lines.length - 1) * TASK_LINE);
+        c.fillText(`wartet auf ${b.who}`, lx, y + 38 + (b.lines.length - 1) * TASK_LINE);
       }
     } else if (b.kind === 'note') {
       c.fillStyle = '#3a3a42';
@@ -458,6 +477,11 @@ export function send(files: File[], title: string) {
     navigator.share({ files, title }).catch(() => { /* closed, or not possible */ });
     return;
   }
+  if (inApp) {
+    void Promise.all(files.map(async (f) => ({ name: f.name, type: f.type, data: await base64(f) })))
+      .then((data) => tellApp({ kind: 'share', title, files: data }));
+    return;
+  }
   for (const f of files) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(f);
@@ -467,6 +491,15 @@ export function send(files: File[], title: string) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
+}
+
+function base64(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
 }
 
 // --- the window -------------------------------------------------------------------------------
@@ -481,19 +514,26 @@ export function ShareButton(props: { what: ShareWhat; close?: () => void; label?
       title="als Bild oder PDF teilen"
       onClick={() => { props.close?.(); ui.set({ share: props.what, postIt: null }); }}
     >
-      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M8.2 9.6H6.4c-.9 0-1.4.5-1.4 1.4v8.1c0 .9.5 1.4 1.4 1.4h11.2c.9 0 1.4-.5 1.4-1.4V11c0-.9-.5-1.4-1.4-1.4h-1.8" />
-        <path d="M12 3.4v11.3M8.6 6.6 12 3.3l3.4 3.3" />
-      </svg>
+      <ShareIcon />
       {props.label}
     </button>
   );
 }
 
+/** The usual sign for sharing, drawn by hand: a box with an arrow going up out of it. */
+export function ShareIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M8.2 9.6H6.4c-.9 0-1.4.5-1.4 1.4v8.1c0 .9.5 1.4 1.4 1.4h11.2c.9 0 1.4-.5 1.4-1.4V11c0-.9-.5-1.4-1.4-1.4h-1.8" />
+      <path d="M12 3.4v11.3M8.6 6.6 12 3.3l3.4 3.3" />
+    </svg>
+  );
+}
+
 export function ShareSheet() {
   const state = useUi();
-  if (!state.share) return null;
   const what = state.share;
+  if (!what || what.kind === 'ideas') return null;
   return <ShareWindow key={JSON.stringify(what)} what={what} />;
 }
 
@@ -508,12 +548,15 @@ function ShareWindow(props: { what: ShareWhat }) {
   });
   const [made, setMade] = useState<Made | null>(null);
   const [busy, setBusy] = useState(true);
+  /** it could not be drawn (too little memory, say); how often it was tried again */
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const photos = useRef(new Map<string, ImageBitmap | null>());
   const close = () => ui.set({ share: null });
   const spec = specOf(what, opts);
   // what could go along at all: for which choices are shown
   const all = specOf(what, { ...opts, subtasks: what.kind !== 'day', done: true });
-  const tasksAll = all ? all.sections.flatMap((x) => x.rows.map((r) => r.task)) : [];
+  const tasksAll = all ? all.sections.flatMap((x) => x.rows.flatMap((r) => r.task ?? [])) : [];
   const hasSubs = what.kind !== 'day' && !!all?.sections.some((x) => x.rows.some((r) => r.indent > 0));
   const hasDone = what.kind !== 'day' && tasksAll.some((t) => t.doneAt != null);
   const hasNotes = tasksAll.some((t) => t.note?.trim()) || !!all?.note;
@@ -523,6 +566,7 @@ function ShareWindow(props: { what: ShareWhat }) {
     if (!spec) return;
     let stale = false;
     setBusy(true);
+    setFailed(false);
     const timer = setTimeout(() => {
       make(spec, opts, photos.current)
         .then((m) => {
@@ -530,23 +574,20 @@ function ShareWindow(props: { what: ShareWhat }) {
           setMade((old) => { old?.previews.forEach((u) => URL.revokeObjectURL(u)); return m; });
           setBusy(false);
         })
-        .catch(() => { if (!stale) setBusy(false); });
+        .catch(() => { if (!stale) { setBusy(false); setFailed(true); } });
     }, 120);
     return () => { stale = true; clearTimeout(timer); };
-  }, [opts.subtasks, opts.done, opts.notes, opts.photos, opts.small, snap]);
+  }, [opts.subtasks, opts.done, opts.notes, opts.photos, opts.small, snap, tries]);
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    addEventListener('keydown', esc);
-    return () => removeEventListener('keydown', esc);
-  }, []);
+  useEsc(close);
 
   if (!spec) return null;
   const count = rowCount(spec);
   const toggle = (key: keyof Options) => setOpts({ ...opts, [key]: !opts[key] });
 
   return (
-    <div class="share-layer" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+    // (closed on letting go: the tap does not go on to what lies beneath)
+    <div class="share-layer" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div class="share-window" role="dialog" aria-label="Teilen">
         <header class="share-head">
           <h2>{single ? 'Teilen' : `${spec.title} teilen`}</h2>
@@ -569,12 +610,18 @@ function ShareWindow(props: { what: ShareWhat }) {
         </div>
         <div class={`share-preview ${busy ? 'busy' : ''}`} data-scroll>
           {made?.previews.map((url, i) => <img key={url} src={url} alt={`Vorschau${made.previews.length > 1 ? ` ${i + 1}` : ''}`} />)}
-          {!made && <p class="share-wait">wird gezeichnet …</p>}
+          {!made && !failed && <p class="share-wait">wird gezeichnet …</p>}
+          {failed && (
+            <p class="share-wait">
+              Das ließ sich nicht zeichnen.{hasPhotos && opts.photos && !opts.small ? ' Mit kleinen Bildern geht es eher.' : ''}{' '}
+              <button type="button" class="link" onClick={() => setTries(tries + 1)}>noch einmal</button>
+            </p>
+          )}
         </div>
         <footer class="share-foot">
           <span class="share-count">{single ? (count ? `mit ${count === 1 ? '1 Unteraufgabe' : `${count} Unteraufgaben`}` : '1 Aufgabe') : count === 1 ? '1 Aufgabe' : `${count} Aufgaben`}</span>
-          <button type="button" class="note-btn" disabled={busy || !made} onClick={() => made && send(made.images, spec.title)}>als Bild</button>
-          <button type="button" class="note-btn save" disabled={busy || !made} onClick={() => made && send([made.pdf], spec.title)}>als PDF</button>
+          <button type="button" class="note-btn" disabled={busy || failed || !made} onClick={() => made && send(made.images, spec.title)}>als Bild</button>
+          <button type="button" class="note-btn save" disabled={busy || failed || !made} onClick={() => made && send([made.pdf], spec.title)}>als PDF</button>
         </footer>
       </div>
     </div>

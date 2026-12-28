@@ -12,6 +12,8 @@ export interface IdeaExport { preview: string; image: File; pdf: File }
 const SQ = 28;
 /** Not bigger than this on either side (a very large sheet is drawn finer). */
 const MAX_SIDE = 7000;
+/** Safari on the iPad draws nothing at all on a canvas bigger than this. */
+const MAX_AREA = 4096 * 4096;
 
 /** Any CSS colour as one a canvas takes (color-mix and color(srgb …) included). */
 function colourer(host: HTMLElement) {
@@ -64,17 +66,13 @@ export async function drawIdeaSheet(sheet: HTMLElement, opts: { dots: boolean })
   y1 = Math.min(sheet.offsetHeight, y1);
   const w = Math.ceil(x1 - x0);
   const h = Math.ceil(y1 - y0);
-  const scale = Math.min(2, MAX_SIDE / Math.max(w, h));
+  const scale = Math.min(2, MAX_SIDE / Math.max(w, h), Math.sqrt(MAX_AREA / (w * h)));
 
-  const make = () => {
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(w * scale);
-    cv.height = Math.round(h * scale);
-    const c = cv.getContext('2d')!;
-    c.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale);
-    return { cv, c };
-  };
-  const { cv: canvas, c } = make();
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  const c = canvas.getContext('2d')!;
+  c.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale);
   const scroller = sheet.parentElement ?? sheet;
   const paper = colour.get(getComputedStyle(scroller).getPropertyValue('--paper').trim() || '#fbf8f1');
   c.fillStyle = paper;
@@ -275,14 +273,22 @@ export async function drawIdeaSheet(sheet: HTMLElement, opts: { dots: boolean })
     // the marker fill is laid on as one (overlapping strokes do not darken)
     const fill = el.querySelector<SVGSVGElement>('.idea-fill');
     if (fill) {
-      const layer = make();
-      drawSvg(fill, layer.c, false);
+      // on a layer only as big as the thought (one as big as the sheet for each is too much for an iPad)
+      const lx = Math.max(0, Math.floor((left - 40 - x0) * scale));
+      const ly = Math.max(0, Math.floor((top - 40 - y0) * scale));
+      const layer = document.createElement('canvas');
+      layer.width = Math.min(canvas.width - lx, Math.ceil((bw + 80) * scale));
+      layer.height = Math.min(canvas.height - ly, Math.ceil((bh + 80) * scale));
+      const lc = layer.getContext('2d')!;
+      lc.setTransform(scale, 0, 0, scale, -x0 * scale - lx, -y0 * scale - ly);
+      drawSvg(fill, lc, false);
       const g = fill.querySelector('g');
       c.save();
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.globalAlpha = g ? parseFloat(getComputedStyle(g).opacity || '1') : 1;
-      c.drawImage(layer.cv, 0, 0);
+      c.drawImage(layer, lx, ly);
       c.restore();
+      layer.width = 0;
     }
     for (const svg of el.querySelectorAll<SVGSVGElement>('svg')) {
       if (svg === fill || fill?.contains(svg)) continue;
@@ -330,6 +336,8 @@ export async function exportIdeaSheet(sheet: HTMLElement, projectName: string, o
   c.lineWidth = 1;
   c.strokeRect(M + (room.w - pw) / 2, top + (room.h - ph) / 2, pw, ph);
   const jpeg = new Uint8Array(await (await toBlob(page, 'image/jpeg', 0.9)).arrayBuffer());
+  // (Safari keeps the memory of a canvas for long, otherwise)
+  pic.width = page.width = 0;
   const pdf = makePdf([{ jpeg, width: W, height: H, landscape }]);
   return {
     preview: URL.createObjectURL(png),

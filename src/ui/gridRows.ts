@@ -8,14 +8,14 @@ import { GRID } from './baseline';
 
 export function snapRows(list: HTMLElement | null) {
   if (!list) return;
-  for (const row of list.querySelectorAll<HTMLElement>(':scope > .row')) {
+  const rows = Array.from(list.querySelectorAll<HTMLElement>(':scope > .row'));
+  const want = rows.map((row) => {
     const text = row.querySelector<HTMLElement>('.tt');
-    if (!text) continue;
-    const height = text.getBoundingClientRect().bottom - row.getBoundingClientRect().top;
-    const rows = Math.max(1, Math.ceil((height - 1) / GRID));
-    const want = `${rows * GRID}px`;
-    if (row.style.minHeight !== want) row.style.minHeight = want;
-  }
+    if (!text) return null;
+    const height = text.offsetTop + text.offsetHeight - (text.offsetParent === row ? 0 : row.offsetTop);
+    return `${Math.max(1, Math.ceil((height - 1) / GRID)) * GRID}px`;
+  });
+  rows.forEach((row, i) => { if (want[i] && row.style.minHeight !== want[i]) row.style.minHeight = want[i]!; });
 }
 
 /** Keeps the rows of a list on the paper after every change, when the window changes, and once a font is there. */

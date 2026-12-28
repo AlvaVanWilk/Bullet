@@ -407,7 +407,7 @@ async function device(browser, name) {
     const goneLater = await ipad.locator('.proj-tasks .row', { hasText: 'Bretter prüfen' }).count();
     const holzSays = await ipad.locator('.area-box', { hasText: 'Holz' }).locator('.area-empty').textContent().catch(() => null);
     check('a task done on its project page is struck a moment, then leaves the page',
-      leavingNow === 1 && goneLater === 0 && holzSays === 'nichts mehr offen', { leavingNow, goneLater, holzSays });
+      leavingNow === 1 && goneLater === 0 && holzSays === 'nichts offen', { leavingNow, goneLater, holzSays });
     // the idea sheet: turned to by the corner; a thought written on free paper, tied to the name, turned into a task
     await ipad.locator('.dog-ear').click();
     await ipad.waitForSelector('.idea-sheet');
@@ -493,7 +493,7 @@ async function device(browser, name) {
     await ipad.locator('.proj-row .cat-name', { hasText: 'Gartenhaus' }).click();
     await ipad.locator('.proj-foot .note-btn').click();
     // with tasks still open it asks once
-    if ((await ipad.locator('.proj-foot .note-btn').textContent()).includes('trotzdem')) await ipad.locator('.proj-foot .note-btn').click();
+    if (await ipad.locator('.proj-foot .note-btn.sure').count()) await ipad.locator('.proj-foot .note-btn').click();
     await ipad.waitForSelector('.award-note');
     const award = await ipad.locator('.award-note').innerText();
     await ipad.locator('.award-note').click();
@@ -610,6 +610,11 @@ async function device(browser, name) {
   } catch (err) {
     failed = true;
     console.log('✗', err.message);
+    // what stood on the devices then
+    for (const [i, ctx] of browser.contexts().entries()) {
+      for (const page of ctx.pages()) await page.screenshot({ path: path.join(run, `failed-${i}.png`) }).catch(() => {});
+    }
+    console.log(`  (pictures of the devices: ${path.join(run, 'failed-*.png')})`);
   } finally {
     await browser.close();
     server.kill();

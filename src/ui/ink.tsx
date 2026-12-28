@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import rough from 'roughjs';
 import type { Options } from 'roughjs/bin/core';
 import type { BoxState } from '../lib/logic';
+import { tellApp } from '../native';
 import { playStrike } from './sound';
 
 const gen = rough.generator();
@@ -108,8 +109,11 @@ export function Checkbox(props: { state: BoxState; important: boolean; seed: str
       type="button"
       class={`cb cb-${props.state} ${props.important ? 'cb-important' : ''} ${pop ? 'cb-pop' : ''}`}
       onClick={(e) => {
-        // a short scratch of the pen as it fills the box
-        if (!filled && props.state !== 'pending') playStrike(0.16);
+        // a short scratch of the pen as it fills the box (in the app the hand feels it, too)
+        if (!filled && props.state !== 'pending') {
+          playStrike(0.16);
+          void tellApp({ kind: 'ticked' });
+        }
         props.onClick?.(e);
       }}
       aria-label={props.label}

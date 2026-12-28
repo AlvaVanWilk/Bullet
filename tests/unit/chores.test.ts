@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allClean, dayBudget, dueChores, dueDay, planDone, dueLabel, lengthLabel, planChores, rhythmLabel, urgency } from '../../src/lib/chores';
+import { allClean, dayBudget, doneOnDay, dueChores, dueDay, emptyPlan, planDone, dueLabel, lengthLabel, planChores, rhythmLabel, urgency } from '../../src/lib/chores';
 import { DEFAULT_SETTINGS, type Chore } from '../../src/lib/model';
 import { CHORE_TASK_ID, Store } from '../../src/store/store';
 import { dayItems } from '../../src/lib/logic';
@@ -171,5 +171,31 @@ describe('chores', () => {
     s.setChoreLastDone(floor.id, '2026-10-13');
     expect(s.choreDay(DAY)!.items[0].done).toBe(false);
     expect(s.chore(floor.id)!.lastDone).toBe('2026-10-13');
+  });
+
+  it('says why there is nothing in the plan: no time, or all of it left out; neither is "alles sauber"', () => {
+    let t = 1000;
+    const s = new Store(() => (t += 10));
+    s.persist = false;
+    s.today = () => DAY;
+    const bath = s.addChore('Bad')!;
+    const say = () => emptyPlan(s.choreDay(DAY), 30);
+    expect(say()).toBeNull();
+    s.setChoreBudget(DAY, 0);
+    s.addEntry(CHORE_TASK_ID, DAY);
+    expect(say()).toBe('Heute passt nichts in die Zeit (30 Minuten).');
+    s.setChoreBudget(DAY, 60);
+    expect(say()).toBeNull();
+    // left out for today: nothing to do, but nothing is clean either
+    s.dropChore(DAY, bath.id);
+    expect(s.choreDay(DAY)!.items).toEqual([]);
+    expect(say()).toBeTruthy();
+    expect(allClean(s.choreDay(DAY))).toBe(false);
+    expect(planDone(s.choreDay(DAY))).toBe(false);
+    // done after all, besides: ticked on that day, whoever ticked it
+    expect(doneOnDay(s.snapshot(), s.chore(bath.id)!, DAY)).toBe(false);
+    s.tickChore(DAY, bath.id, true);
+    expect(doneOnDay(s.snapshot(), s.chore(bath.id)!, DAY)).toBe(true);
+    expect(doneOnDay(s.snapshot(), s.chore(bath.id)!, '2026-10-13')).toBe(false);
   });
 });

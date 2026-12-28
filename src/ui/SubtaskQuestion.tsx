@@ -9,7 +9,7 @@ import type { Task } from '../lib/model';
 import { store } from '../store/store';
 import { Hourglass } from './ink';
 import { WhoPicker } from './PostIt';
-import { useStore } from './state';
+import { useEsc, useStore } from './state';
 
 type Choice = 'done' | 'pending' | 'open';
 
@@ -20,27 +20,31 @@ export function nameIn(text: string): string | undefined {
 
 export function SubtaskQuestion() {
   const snap = useStore();
-  const [parent, setParent] = useState<Task | null>(null);
+  // (several done at once, each with parts still open: one question after the other)
+  const [asked, setAsked] = useState<string[]>([]);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
-  const [who, setWho] = useState('');
+  const [name, setWho] = useState<string | null>(null);
 
   useEffect(() => store.onEffect((e) => {
-    if (e.kind !== 'done') return;
-    const t = store.task(e.taskId);
-    if (t && openSubtasks(store.snapshot(), t.id).length) {
-      setParent(t);
-      setChoices({});
-      setWho(nameIn(t.text) ?? '');
-    }
+    if (e.kind === 'done' && openSubtasks(store.snapshot(), e.taskId).length) setAsked((ids) => [...ids.filter((id) => id !== e.taskId), e.taskId]);
   }), []);
 
-  if (!parent) return null;
-  const open = openSubtasks(snap, parent.id);
-  const close = () => setParent(null);
-  if (!open.length) {
+  const parent = asked.length ? store.task(asked[0]) : undefined;
+  const close = () => { setAsked((ids) => ids.slice(1)); setChoices({}); setWho(null); };
+  // not done after all: the task is open again, nothing else changes
+  const cancel = () => {
+    if (parent) store.setDone(parent.id, false);
+    close();
+  };
+  useEsc(cancel, !!parent);
+  if (!asked.length) return null;
+  const open = parent ? openSubtasks(snap, parent.id) : [];
+  // ticked off again meanwhile (or gone): nothing to ask any more
+  if (!parent || !open.length || parent.doneAt == null) {
     queueMicrotask(close);
     return null;
   }
+  const who = name ?? nameIn(parent.text) ?? '';
   // one waiting already shows it, and keeps whom it waits on unless set otherwise
   const choiceOf = (t: Task): Choice => choices[t.id] ?? (t.pending ? 'pending' : 'open');
   const newlyWaiting = (t: Task) => choiceOf(t) === 'pending' && !t.pending;
@@ -50,11 +54,6 @@ export function SubtaskQuestion() {
   const apply = () => {
     if (!ready) return;
     store.settleSubtasks(parent.id, open.map((t) => ({ id: t.id, choice: choiceOf(t) })), who);
-    close();
-  };
-  // not done after all: the task is open again, nothing else changes
-  const cancel = () => {
-    store.setDone(parent.id, false);
     close();
   };
   const segment = (ids: string[], current: Choice | null) => (
@@ -69,7 +68,7 @@ export function SubtaskQuestion() {
 
   return (
     <div class="subtask-question" role="dialog" aria-label="Offene Unteraufgaben">
-      <p class="sq-head">Darunter noch offen – was ist damit?</p>
+      <p class="sq-head">Unter „{parent.text}“ sind Teile offen:</p>
       <ul class="sq-list">
         {open.map((t) => (
           <li key={t.id}>

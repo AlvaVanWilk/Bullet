@@ -1,13 +1,13 @@
-import type { ShareWhat } from './Share';
 // What the screen shows right now (not saved, not synced), and hooks to
 // read the stores from components.
 
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { dayKey, type DayKey } from '../lib/dates';
 import type { Snapshot } from '../lib/logic';
 import type { CalEvent } from '../lib/model';
 import { loadDevice, saveDevice, type DeviceState } from '../store/local';
 import { store } from '../store/store';
+import type { ShareWhat } from './Share';
 
 export type PostItTarget =
   | { kind: 'task'; id: string; rect: DOMRect; day?: DayKey; entryId?: string }
@@ -47,8 +47,8 @@ export interface UiState {
   photo: { taskId: string; id: string } | null;
   /** The GiroCode of a task, to scan with the banking app. */
   qr: string | null;
-  /** What to share (as a picture or a PDF): a task with its subtasks, notes and photos, or a whole list. */
-  share: ShareWhat | null;
+  /** What to share (as a picture or a PDF): a task with its subtasks, notes and photos, a whole list, the idea sheet of a project. */
+  share: ShareWhat | { kind: 'ideas'; id: string } | null;
 }
 
 export function observable<T extends object>(initial: T) {
@@ -104,6 +104,34 @@ export const useDevice = () => useObservable(device);
 
 export function useStore(): Snapshot {
   return useExternal((fn) => store.subscribe(fn), () => store.snapshot());
+}
+
+// --- Esc -------------------------------------------------------------------------
+
+/** What lies over the page (a post-it, a photo, the settings …), the one opened last on top. */
+const layers: { close: () => void }[] = [];
+
+/** Esc closes this (while `on`), once nothing lies over it any more. */
+export function useEsc(close: () => void, on = true) {
+  const now = useRef(close);
+  now.current = close;
+  useEffect(() => {
+    if (!on) return;
+    const layer = { close: () => now.current() };
+    layers.push(layer);
+    return () => { layers.splice(layers.indexOf(layer), 1); };
+  }, [on]);
+}
+
+if (typeof addEventListener === 'function') {
+  addEventListener('keydown', (e) => {
+    // (a line one writes on takes it itself: the text goes, see NewLine)
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+    const el = document.activeElement as HTMLElement | null;
+    // a field is left first (what was written stays)
+    if (el?.matches('textarea, select, input:not([type="checkbox"], [type="range"])')) el.blur();
+    else layers[layers.length - 1]?.close();
+  });
 }
 
 // --- time ------------------------------------------------------------------------

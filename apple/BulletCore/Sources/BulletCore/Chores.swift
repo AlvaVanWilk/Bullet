@@ -70,16 +70,23 @@ public enum Chores {
         return full > 0 ? min(1, minutes / full) : 1
     }
 
-    /// Everything in the plan ticked, or nothing was due when it was planned.
+    /// Everything in the plan ticked, or nothing was due when it was planned. (Due but none
+    /// fitting the time, or all of it left out, is not done: it is only nothing for today.)
     public static func planDone(_ cd: ChoreDay?) -> Bool {
         guard let cd, cd.planned else { return false }
-        return cd.items.isEmpty ? (cd.due ?? 0) == 0 : cd.items.allSatisfy(\.done)
+        return cd.items.isEmpty ? allClean(cd) : cd.items.allSatisfy(\.done)
     }
 
     /// Planned, nothing in the plan, and nothing was due: "alles sauber!".
     public static func allClean(_ cd: ChoreDay?) -> Bool {
         guard let cd, cd.planned else { return false }
-        return cd.items.isEmpty && (cd.due ?? 0) == 0
+        return cd.items.isEmpty && (cd.due ?? 0) == 0 && cd.skipped.isEmpty
+    }
+
+    /// Planned, but nothing in the plan: why, in a few words (nil: all clean, or something is in it).
+    static func emptyPlan(_ cd: ChoreDay?, budget: Double) -> String? {
+        guard let cd, cd.planned, cd.items.isEmpty, !allClean(cd) else { return nil }
+        return (cd.due ?? 0) > 0 ? "Heute passt nichts in die Zeit (\(JSON(budget).text) Minuten)." : "Für heute ist nichts eingeplant."
     }
 }
 

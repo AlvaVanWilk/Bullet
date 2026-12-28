@@ -74,6 +74,24 @@ describe('training', () => {
     expect(liftsOf(s.snapshot(), e.id)).toHaveLength(1);
     s.removeSet(l.id, 2);
     expect(s.records.get(l.id)).toMatchObject({ weight: 75, reps: 9, sets: 2 });
+    // one of them put right: the time is summed up anew; what is no number is not taken
+    s.changeSet(l.id, 0, { w: 80 });
+    expect(s.records.get(l.id)).toMatchObject({ weight: 80, reps: 10, sets: 2 });
+    s.changeSet(l.id, 1, { r: 0 });
+    s.changeSet(l.id, 5, { r: 12 });
+    expect(s.records.get(l.id)).toMatchObject({ weight: 80, reps: 10, sets: 2, rows: [{ w: 80, r: 10 }, { w: 75, r: 9 }] });
+  });
+  it('while writing today, looks back at the time before and lets only that count for the rest', () => {
+    const s = makeStore();
+    const e = s.addExercise('Beinpresse', 'beinpresse')!;
+    s.updateExercise(e.id, { muscles: ['beine'] });
+    s.addLift(e.id, 60, 10, 3, '2026-12-01');
+    const l = s.addSet(null, e.id, '2026-12-07', 60, 11)!;
+    const ex = s.exercise(e.id)!;
+    // what is good for today stays what it was before the first set was written
+    expect(suggest(s.snapshot(), ex, '2026-12-07')).toMatchObject({ weight: 60, reps: 11, sets: 3 });
+    expect(restOfExercise(s.snapshot(), ex, '2026-12-07')).toMatchObject({ state: 'rest' });
+    expect(restOfExercise(s.snapshot(), ex, '2026-12-07', l.id)).toMatchObject({ state: 'due' });
   });
   it('suggests by double progression: one repetition more, or more weight once all sets reach 12', () => {
     const s = makeStore();

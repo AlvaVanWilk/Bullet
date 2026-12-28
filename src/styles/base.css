@@ -159,5 +159,5 @@ h1, h2:not(.day-title), h3 { font-variant-caps: small-caps; letter-spacing: 0.04
 .login-small { font-family: var(--clean); font-size: 13px; color: var(--ink-faint); margin: 26px 0 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }

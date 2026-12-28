@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { dayItems, nestDayItems } from '../../src/lib/logic';
-import { foldRushDone, moveInRush, rushDaysLeft, rushProjects, rushQueue } from '../../src/lib/rush';
-import { Store } from '../../src/store/store';
+import { dayRows } from '../../src/lib/logic';
+import { dayFinished, foldRushDone, moveInRush, rushDaysLeft, rushProjects, rushQueue } from '../../src/lib/rush';
+import { CHORE_TASK_ID, Store } from '../../src/store/store';
 
 function makeStore() {
   let t = Date.parse('2026-12-18T09:00:00');
@@ -62,6 +62,13 @@ describe('a final spurt', () => {
     expect(ids()[0]).toBe('C');
     expect(rushQueue(s.snapshot(), p.id).done).toBe(1);
     void a;
+    // written somewhere else: with "!" it comes before all that have a place, without one after them
+    s.addTask('F!', null, { projectId: p.id });
+    s.addTask('G', null, { projectId: p.id });
+    expect(ids()).toEqual(['F', 'C', 'B', 'A', 'D', 'G']);
+    // the next "!" written in the box goes before that one, too
+    s.addRushTask(p.id, 'H!');
+    expect(ids().slice(0, 2)).toEqual(['H', 'F']);
     s.setRush(p.id, null);
     expect(rushProjects(s.snapshot())).toEqual([]);
   });
@@ -75,7 +82,7 @@ describe('a final spurt', () => {
     s.setRush(p.id, '2026-12-23');
     const fold = (on = day) => {
       const snap = s.snapshot();
-      const r = foldRushDone(snap, on, nestDayItems(snap, dayItems(snap, on, day)).map(({ item, subs }) => ({ item, placed: subs })));
+      const r = foldRushDone(snap, on, dayRows(snap, on, day));
       return { rows: r.rows.map((x) => x.item.task.text), groups: r.groups.map((g) => [g.project.name, g.count]) };
     };
     // written in by hand: stays a row of its own, open and done
@@ -98,5 +105,82 @@ describe('a final spurt', () => {
     // the project finished today: what was written in by hand goes into the line, too (not in earlier days)
     s.finishProject(p.id, true);
     expect(fold()).toEqual({ rows: [], groups: [['Weihnachten', 2]] });
+  });
+
+  it('does not fold away a done task that still has something open under it', () => {
+    const s = makeStore();
+    const day = '2026-12-18';
+    s.today = () => day;
+    const p = s.addProject('Weihnachten')!;
+    const top = s.addTask('Baum schmücken', null, { projectId: p.id })!;
+    const part = s.addTask('Kugeln suchen', null, { projectId: p.id, parentId: top.id })!;
+    s.setRush(p.id, '2026-12-23');
+    s.doneOn(top.id, day);
+    const fold = () => foldRushDone(s.snapshot(), day, dayRows(s.snapshot(), day, day)).groups.map((g) => g.count);
+    expect(fold()).toEqual([]);
+    s.doneOn(part.id, day);
+    expect(fold()).toEqual([2]);
+  });
+});
+
+describe('a finished day ("geschafft")', () => {
+  const day = '2026-12-18';
+  const start = () => {
+    const s = makeStore();
+    s.today = () => day;
+    return { s, finished: () => dayFinished(s.snapshot(), dayRows(s.snapshot(), day, day)) };
+  };
+
+  it('is one where all that stood in it is done, the parts of its tasks, too', () => {
+    const { s, finished } = start();
+    expect(finished()).toBe(false);
+    const a = s.addTaskOn('Fenster putzen', day)!;
+    expect(finished()).toBe(false);
+    s.toggleDone(a.id, day);
+    expect(finished()).toBe(true);
+    // something new for today: open again
+    const b = s.addTaskOn('Fest planen', day)!;
+    expect(finished()).toBe(false);
+    const part = s.addTask('Kuchen backen', null, { parentId: b.id })!;
+    s.toggleDone(b.id, day);
+    expect(finished()).toBe(false);
+    s.toggleDone(part.id, day);
+    expect(finished()).toBe(true);
+    // what lies with someone else keeps nothing open
+    const c = s.addTaskOn('Antwort vom Amt', day)!;
+    s.setPending([c.id], 'Amt');
+    expect(finished()).toBe(true);
+  });
+
+  it('needs something of the day itself while a spurt goes on', () => {
+    const { s, finished } = start();
+    const p = s.addProject('Weihnachten')!;
+    const [x, y] = ['A', 'B'].map((n) => s.addTask(n, null, { projectId: p.id })!);
+    s.setRush(p.id, '2026-12-23');
+    s.doneOn(x.id, day);
+    expect(finished()).toBe(false);
+    const own = s.addTaskOn('Müll rausbringen', day)!;
+    s.toggleDone(own.id, day);
+    expect(finished()).toBe(true);
+    s.toggleDone(own.id, day);
+    s.deleteTask(own.id);
+    // nothing left in the spurt: done with it, too
+    s.doneOn(y.id, day);
+    expect(finished()).toBe(true);
+  });
+
+  it('is not kept open by a household with nothing in its plan', () => {
+    const { s, finished } = start();
+    s.addChore('Bad');
+    s.setChoreBudget(day, 0);
+    s.addEntry(CHORE_TASK_ID, day);
+    // (by itself it finishes nothing)
+    expect(finished()).toBe(false);
+    const a = s.addTaskOn('Fenster putzen', day)!;
+    s.toggleDone(a.id, day);
+    expect(finished()).toBe(true);
+    // time again: its chore is to do
+    s.setChoreBudget(day, 60);
+    expect(finished()).toBe(false);
   });
 });

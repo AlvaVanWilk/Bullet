@@ -11,7 +11,7 @@ export type DayFormat = 'zahl' | 'tag';
 /** How the heading of a day is set off. */
 export type DayStyle = 'marker' | 'woche' | 'linie' | 'striche' | 'rahmen' | 'ohne';
 export type CalendarRole = 'termine' | 'besonderes' | 'aus';
-export type ReminderMode = 'google' | 'eve';
+export type ReminderMode = 'google' | 'eve' | 'none';
 
 interface Base {
   id: string;
@@ -67,6 +67,8 @@ export interface Task extends Base {
   parentId?: string | null;
   /** Lies with someone else for now ("wartet auf …"): who, and since when. */
   pending?: Pending | null;
+  /** On whom it waited last, and when that was written: the name is offered again (`pendingNames`). */
+  waitedOn?: { who: string; at: number };
   /**
    * Done or given away together with its task (the question when that was
    * done): opened again, the task takes it back. `at` is the task's doneAt.
@@ -368,8 +370,8 @@ export interface Thread extends Base {
 
 /**
  * Looking back on a week (on its Sunday, or later): the question of the week and what was
- * answered, a free note, and what should come first in the next week (`focus`, tasks).
- * One per week (its id from its Monday).
+ * answered, and a free note. One per week (its id from its Monday). (`focus`, what should come
+ * first in the next week, is from before: no longer asked or shown.)
  */
 export interface Review extends Base {
   type: 'review';

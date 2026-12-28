@@ -37,9 +37,9 @@ export function formatIban(raw: string): string {
   return cleanIban(raw).replace(/(.{4})/g, '$1 ').trim();
 }
 
-/** "1.234,56", "1234,5", "12.50", "12 €" → cents; null when it is no amount. */
+/** "1.234,56", "1234,5", "12.50", "12 €", "49,-" → cents; null when it is no amount. */
 export function parseAmount(raw: string): number | null {
-  let s = raw.replace(/\s|€|EUR/gi, '');
+  let s = raw.replace(/\s|€|EUR/gi, '').replace(/[,.][-–—]{1,2}$/, '');
   if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s) || /^\d+(,\d{1,2})?$/.test(s)) {
     s = s.replace(/\./g, '').replace(',', '.');
   } else if (!/^\d+(\.\d{1,2})?$/.test(s)) {

@@ -70,12 +70,13 @@ extension Snapshot {
             .stableSorted { a, b in a.day != b.day ? a.day < b.day : a.createdAt < b.createdAt }
     }
 
-    public func rest(of e: Exercise, today: DayKey) -> Rest {
+    /// (`without`: a time that does not count, the one being written.)
+    public func rest(of e: Exercise, today: DayKey, without: String? = nil) -> Rest {
         let need = Training.restNeed(e)
         let all = Dictionary(liveExercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var lastShared: DayKey?
         var lastOwn: DayKey?
-        for l in lifts where !l.deleted && l.day <= today {
+        for l in lifts where !l.deleted && l.id != without && l.day <= today {
             guard let other = all[l.exerciseId] else { continue }
             if other.id == e.id, l.day > lastOwn ?? "" { lastOwn = l.day }
             if Training.shares(e, other), l.day > lastShared ?? "" { lastShared = l.day }
@@ -90,6 +91,7 @@ extension Snapshot {
     }
 
     /// What to aim for: one change at a time (a set more, a repetition more, then a little more weight).
+    /// With `before`, as it was before that day (today's own sets do not move the aim).
     public func aim(for e: Exercise, before day: DayKey? = nil) -> Aim {
         let all = lifts(of: e.id).filter { day == nil || $0.day < day! }
         guard let last = all.last else { return Aim(weight: nil, reps: 10, sets: 2) }

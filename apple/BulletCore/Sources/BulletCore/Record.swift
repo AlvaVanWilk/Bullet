@@ -69,6 +69,8 @@ public struct Task: Identifiable, Equatable, Sendable {
     public var areaId: String?
     public var parentId: String?
     public var pending: Pending?
+    /// on whom it waited last (`since`: when that was written)
+    public var waitedOn: Pending?
     public var byParent: ByParent?
     public var rank: Double?
     /// "haushalt" plans the chores of the day it is written into
@@ -99,6 +101,7 @@ public struct Task: Identifiable, Equatable, Sendable {
         areaId = f.string("areaId")
         parentId = f.string("parentId").flatMap { $0.isEmpty ? nil : $0 }
         pending = f["pending"]?.fields.map { Pending(who: $0.string("who") ?? "", since: $0.number("since") ?? 0) }
+        waitedOn = f["waitedOn"]?.fields.map { Pending(who: $0.string("who") ?? "", since: $0.number("at") ?? 0) }
         byParent = f["byParent"]?.fields.map { ByParent(at: $0.number("at") ?? 0, was: $0.string("was") ?? "") }
         rank = f.number("rank")
         smart = f.string("smart")
@@ -114,6 +117,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
     public var createdAt: Double
     /// written in afterwards as done: unticked, it leaves the day again
     public var retro: Bool
+    /// ticked in the final spurt of this project
+    public var rush: String?
     public var deleted: Bool
 
     init(_ r: Record) {
@@ -122,6 +127,7 @@ public struct Entry: Identifiable, Equatable, Sendable {
         day = r.fields.string("day") ?? ""
         createdAt = r.fields.number("createdAt") ?? 0
         retro = r.fields.bool("retro")
+        rush = r.fields.string("rush")
         deleted = r.deleted
     }
 }

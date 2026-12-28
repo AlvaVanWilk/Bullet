@@ -40,6 +40,11 @@
   .page-tab .icon { width: 20px; height: 20px; }
   .arch-tools, .arch-page { padding-left: 18px; padding-right: 14px; }
   .arch-row .note-label { width: 100%; }
+  /* long names of pages at the size of the project's */
+  .cat-head { padding: 12px 14px 8px 20px; }
+  .cat-title { font-size: 34px; overflow-wrap: anywhere; hyphens: auto; }
+  .park-side { flex-direction: column; align-items: flex-end; }
+  .park-back { margin-left: 0; }
   /* the four tabs of the settings in one line */
   .set-tabs { padding: 0 10px 6px 12px; }
   .set-tab { font-size: 17px; padding: 4px 6px 2px; }

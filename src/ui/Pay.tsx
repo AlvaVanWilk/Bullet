@@ -2,44 +2,53 @@
 // post-it (read from the photo if wanted), and the GiroCode to scan with the
 // banking app.
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { JSX } from 'preact';
+import { useRef, useState } from 'preact/hooks';
 import { renderSVG } from 'uqr';
 import type { Payment, Task } from '../lib/model';
 import { cleanIban, formatAmount, formatIban, girocode, parseAmount, readInvoice, validIban } from '../lib/payment';
 import { photoBlob } from '../photos';
 import { store } from '../store/store';
-import { ui, useStore, useUi } from './state';
+import { atOnce, useField, useFocusFirst } from './fields';
+import { ui, useEsc, useStore, useUi } from './state';
 
 const EMPTY: Payment = { name: '', iban: '', amount: '', purpose: '' };
 
-function savePay(taskId: string, p: Payment) {
+/** Writes what was changed into the transfer of a task (nothing left in it: none). */
+function savePay(taskId: string, patch: Partial<Payment>) {
   const task = store.task(taskId);
   if (!task) return;
-  const clean: Payment = { name: p.name.trim(), iban: formatIban(p.iban), amount: p.amount.trim(), purpose: p.purpose.trim() };
+  const p = { ...EMPTY, ...task.pay, ...patch };
+  const cents = parseAmount(p.amount);
+  const clean: Payment = {
+    name: p.name.trim(), iban: formatIban(p.iban), amount: cents == null ? p.amount.trim() : formatAmount(cents), purpose: p.purpose.trim(),
+  };
   const next = Object.values(clean).some(Boolean) ? clean : undefined;
   if (JSON.stringify(next) !== JSON.stringify(task.pay)) store.updateTask(taskId, { pay: next });
 }
 
 export function PaySection(props: { task: Task }) {
   const task = props.task;
-  const [open, setOpen] = useState(!!task.pay);
-  const [p, setP] = useState<Payment>(task.pay ?? EMPTY);
+  const photos = task.photos ?? [];
+  // (emptied field by field while one writes, it stays open)
+  const [opened, setOpened] = useState(!!task.pay);
   const [reading, setReading] = useState<number | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const field = (key: keyof Payment) => useField(task.pay?.[key] ?? '', (v) => savePay(task.id, { [key]: v }));
+  const name = field('name');
+  const iban = field('iban');
+  const amount = field('amount');
+  const purpose = field('purpose');
+  const p: Payment = { name: name.text, iban: iban.text, amount: amount.text, purpose: purpose.text };
   const latest = useRef(p);
   latest.current = p;
-  // like the rest of the post-it: what was typed counts when the note goes away
-  useEffect(() => () => savePay(task.id, latest.current), []);
 
-  if (!open) {
-    return <button type="button" class="pay-open" onClick={() => setOpen(true)}>€ Überweisung</button>;
+  if (!opened && !task.pay) {
+    return <button type="button" class="pay-open" onClick={() => atOnce(() => setOpened(true))}>€ Überweisung</button>;
   }
 
-  const change = (key: keyof Payment) => (e: Event) => setP({ ...latest.current, [key]: (e.target as HTMLInputElement).value });
-  const save = () => savePay(task.id, latest.current);
   const ibanState = !p.iban.trim() ? '' : validIban(p.iban) ? 'ok' : 'bad';
   const code = girocode(p);
-  const photos = task.photos ?? [];
 
   const readPhotos = async () => {
     setReading(0);
@@ -53,17 +62,12 @@ export function PaySection(props: { task: Task }) {
         guess = readInvoice(await readText(blob, setReading));
         if (guess.iban) break;
       }
-      const now = latest.current;
       // only what is still empty is filled in
-      const next: Payment = {
-        name: now.name || guess.name || '',
-        iban: now.iban || guess.iban || '',
-        amount: now.amount || guess.amount || '',
-        purpose: now.purpose || guess.purpose || '',
-      };
-      setP(next);
-      latest.current = next;
-      savePay(task.id, next);
+      const found: Partial<Payment> = {};
+      for (const key of ['name', 'iban', 'amount', 'purpose'] as const) {
+        if (guess[key] && !latest.current[key].trim()) found[key] = guess[key];
+      }
+      savePay(task.id, found);
       const got = [guess.iban && 'IBAN', guess.amount && 'Betrag', guess.name && 'Empfänger', guess.purpose && 'Rechnungsnummer'].filter(Boolean);
       setSaid(got.length
         ? `Gefunden: ${got.join(', ')}. Bitte kurz prüfen.`
@@ -80,39 +84,23 @@ export function PaySection(props: { task: Task }) {
       <div class="note-label">Überweisung</div>
       <label class="pay-field">
         <span>Empfänger</span>
-        <input value={p.name} onInput={change('name')} onBlur={save} autoComplete="off" />
+        <PayInput {...name.on} focus={opened && !photos.length} />
       </label>
       <label class={`pay-field iban ${ibanState}`}>
         <span>IBAN</span>
-        <input
-          value={p.iban}
-          onInput={change('iban')}
-          onBlur={() => { setP({ ...latest.current, iban: formatIban(latest.current.iban) }); save(); }}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellcheck={false}
-        />
+        <PayInput {...iban.on} autoCapitalize="characters" spellcheck={false} />
         <i aria-hidden="true">{ibanState === 'ok' ? '✓' : ibanState === 'bad' ? '?' : ''}</i>
       </label>
       <label class="pay-field">
         <span>Betrag €</span>
-        <input
-          value={p.amount}
-          onInput={change('amount')}
-          onBlur={() => {
-            const cents = parseAmount(latest.current.amount);
-            if (cents != null) setP({ ...latest.current, amount: formatAmount(cents) });
-            save();
-          }}
-          inputMode="decimal"
-          autoComplete="off"
-        />
+        <PayInput {...amount.on} inputMode="decimal" />
       </label>
       <label class="pay-field">
         <span>Zweck</span>
-        <input value={p.purpose} onInput={change('purpose')} onBlur={save} autoComplete="off" />
+        <PayInput {...purpose.on} />
       </label>
-      {ibanState === 'bad' && <p class="note-hint warn">Die IBAN stimmt so nicht ganz (Prüfziffer). Bitte noch einmal vergleichen.</p>}
+      {ibanState === 'bad' && <p class="note-hint warn">Die Prüfziffer der IBAN passt nicht. Bitte vergleichen.</p>}
+      {p.amount.trim() && parseAmount(p.amount) == null && <p class="note-hint warn">Der Betrag ist so nicht lesbar. Bitte wie 49,00 schreiben.</p>}
       <div class="note-actions">
         {photos.length > 0 && (
           <button type="button" class="note-btn" disabled={reading != null} onClick={() => void readPhotos()}>
@@ -123,12 +111,18 @@ export function PaySection(props: { task: Task }) {
           type="button"
           class="note-btn save"
           disabled={!code}
-          onClick={() => { save(); ui.set({ qr: task.id }); }}
+          onClick={() => { for (const f of [name, iban, amount, purpose]) f.flush(); ui.set({ qr: task.id }); }}
         >QR-Code zum Überweisen</button>
       </div>
       {said && <p class="note-hint">{said}</p>}
     </div>
   );
+}
+
+/** A field of it; the first one takes the focus when the transfer is opened. */
+function PayInput({ focus, ...props }: JSX.IntrinsicElements['input'] & { focus?: boolean }) {
+  const ref = useFocusFirst<HTMLInputElement>(!!focus);
+  return <input autoComplete="off" {...props} ref={ref} />;
 }
 
 /** The GiroCode, large, with what it holds, to scan from the screen. */
@@ -138,18 +132,14 @@ export function QrSheet() {
   const task = state.qr ? store.task(state.qr) : undefined;
   const pay = task?.pay;
   const code = pay ? girocode(pay) : null;
-  useEffect(() => {
-    if (!state.qr) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') ui.set({ qr: null }); };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, [state.qr]);
-  if (!task || !pay || !code) return null;
   const close = () => ui.set({ qr: null });
+  useEsc(close, !!code);
+  if (!task || !pay || !code) return null;
   const cents = parseAmount(pay.amount);
 
   return (
-    <div class="overlay qr-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+    // (on letting go, so the tap does not go on to the post-it underneath)
+    <div class="overlay qr-overlay" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div class="sheet-card qr-card paper" data-paper="grid" role="dialog" aria-label="Überweisen">
         <header class="card-head">
           <h2>Überweisen</h2>

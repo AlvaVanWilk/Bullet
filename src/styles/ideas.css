@@ -305,6 +305,9 @@
 .dog-ear:hover, .dog-ear:focus-visible { transform: scale(1.1); animation: none; }
 .dog-ear:active { transform: scale(1.18); }
 
+/* a strip at the foot of the sheet (choosing, tying): the corner stands aside, its buttons are not covered */
+.idea-wrap.has-strip ~ .dog-ear { visibility: hidden; }
+
 @media (max-width: 760px) {
   .idea { max-width: 200px; }
   .idea-root { font-size: 22px; }

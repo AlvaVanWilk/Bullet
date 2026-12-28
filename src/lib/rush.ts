@@ -5,8 +5,9 @@
 // more (all of them only when asked). Done, the next one moves up. The order is the
 // person's (moved up with a tap); new ones go to the end, with "!" to the front.
 
+import { choreDayView } from './chores';
 import { compareDays, dayKey, parseDay, type DayKey } from './dates';
-import { isWaiting, type DayItem, type Snapshot } from './logic';
+import { isWaiting, liveTasks, type DayItem, type DayRow, type Snapshot } from './logic';
 import type { Entry, Project, Task } from './model';
 
 /** Shown in the box: the one to do now and this many after it. */
@@ -30,14 +31,17 @@ function defaultOrder(a: Task, b: Task): number {
   return a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1);
 }
 
-/** Ranked ones first (by rank), the others after them in the default order. */
+/**
+ * Where a task stands: the place given by hand (from 1 on, see moveInRush). Without one, an
+ * important task comes before all of these, any other after them.
+ */
+const placeOf = (t: Task) => t.rank ?? (t.important ? 0.5 : Infinity);
+
+/** By place, and at the same one (or none) in the default order. */
 function queueOrder(a: Task, b: Task): number {
-  const ra = a.rank ?? null;
-  const rb = b.rank ?? null;
-  if (ra != null && rb != null && ra !== rb) return ra - rb;
-  if (ra != null && rb == null) return -1;
-  if (ra == null && rb != null) return 1;
-  return defaultOrder(a, b);
+  const pa = placeOf(a);
+  const pb = placeOf(b);
+  return pa === pb ? defaultOrder(a, b) : pa - pb;
 }
 
 export interface RushQueue {
@@ -53,7 +57,7 @@ export interface RushQueue {
 
 /** The tasks of a project's spurt, in the order to do them. */
 export function rushQueue(s: Snapshot, projectId: string): RushQueue {
-  const byId = new Map(s.tasks.map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   const project = s.projects.find((p) => p.id === projectId);
   const since = project?.rush?.since ?? 0;
   const mine = s.tasks.filter((t) => !t.deleted && t.projectId === projectId && !t.smart);
@@ -63,7 +67,7 @@ export function rushQueue(s: Snapshot, projectId: string): RushQueue {
   // the part of a task lying with someone else can still be done: it stands for itself
   const openParent = (t: Task) => {
     const p = t.parentId ? byId.get(t.parentId) : undefined;
-    return !!p && !p.deleted && p.doneAt == null && !p.pending && p.projectId === projectId;
+    return !!p && p.doneAt == null && !p.pending && p.projectId === projectId;
   };
   const tops = todo.filter((t) => !openParent(t)).sort(queueOrder);
   const queue: Task[] = [];
@@ -88,12 +92,9 @@ export function moveInRush(tops: Task[], id: string, to: 'up' | 'first'): { id: 
   return order.map((tid, n) => ({ id: tid, rank: n + 1 })).filter((r) => tops.find((t) => t.id === r.id)?.rank !== r.rank);
 }
 
-/** The rank for a task written into the spurt now: with "!" to the front, otherwise at the end. */
+/** The place for a task written into the spurt now: with "!" the very front, otherwise none (the end). */
 export function rankForNew(tops: Task[], important: boolean): number | null {
-  const ranks = tops.map((t) => t.rank).filter((r): r is number => r != null);
-  if (important) return (ranks.length ? Math.min(...ranks) : 1) - 1;
-  // nothing ordered yet: it falls into the default order (at the end of the unranked)
-  return ranks.length ? Math.max(...ranks) + 1 : null;
+  return important ? Math.min(1, ...tops.map((t) => t.rank ?? 1)) - 1 : null;
 }
 
 /**
@@ -113,7 +114,7 @@ const RUSH_FOLD = 2;
  * project (a single one stays a row). What was written into the day by hand stays there,
  * except on the day its project was finished: then all of it goes into the line.
  */
-export function foldRushDone<T extends { item: DayItem; placed: DayItem[] }>(
+export function foldRushDone<T extends DayRow>(
   s: Snapshot, day: DayKey, rows: T[],
 ): { rows: T[]; groups: { project: Project; rows: T[]; count: number }[] } {
   const projects = new Map(s.projects.filter((p) => !p.deleted).map((p) => [p.id, p]));
@@ -123,7 +124,7 @@ export function foldRushDone<T extends { item: DayItem; placed: DayItem[] }>(
   for (const row of rows) {
     const { task, state } = row.item;
     // never fold away something still to do
-    if (state !== 'done' || row.placed.some((i) => i.state !== 'done')) continue;
+    if (state !== 'done' || row.parts.some((p) => p.state !== 'done')) continue;
     // (a deadline shown by itself has its entry, too, when it was ticked in the spurt)
     const entry = row.item.entry ?? entries.get(task.id);
     const own = projects.get(task.projectId ?? '');
@@ -134,10 +135,27 @@ export function foldRushDone<T extends { item: DayItem; placed: DayItem[] }>(
     byProject.set(project, [...(byProject.get(project) ?? []), row]);
   }
   const groups = [...byProject]
-    .map(([project, list]) => ({ project, rows: list, count: list.reduce((n, r) => n + 1 + r.placed.length, 0) }))
+    .map(([project, list]) => ({ project, rows: list, count: list.reduce((n, r) => n + 1 + r.parts.length, 0) }))
     .filter((g) => g.count >= RUSH_FOLD);
   const folded = new Set(groups.map((g) => g.project));
   return { rows: rows.filter((r) => !of.has(r) || !folded.has(of.get(r)!)), groups };
+}
+
+/**
+ * Whether everything that stood open in a day is done (and something was): the day is
+ * "geschafft". Open parts under a task count, too. While a spurt still has something to do,
+ * what was ticked in it does not finish the day by itself: something of the day has to be done.
+ * A household with nothing in its plan (no time, or left out) keeps nothing open.
+ */
+export function dayFinished(s: Snapshot, rows: DayRow[]): boolean {
+  const idle = ({ task, state, entry }: DayItem) =>
+    !!task.smart && state === 'open' && !!entry && !choreDayView(s, entry.day)?.items.length;
+  // (a part without an item of its own came into the day with its task)
+  const boxes = rows.filter((r) => !idle(r.item))
+    .flatMap((r) => [r.item, ...r.parts.map((p) => ({ state: p.state, entry: (p.item ?? r.item).entry }))]);
+  const done = boxes.filter((b) => b.state === 'done');
+  if (!done.length || boxes.some((b) => b.state === 'open')) return false;
+  return done.some((b) => !b.entry?.retro) || !rushProjects(s).some((p) => rushQueue(s, p.id).queue.length > 0);
 }
 
 /** Days left of the spurt, today included (1 = the last day; 0 or less: over). */
