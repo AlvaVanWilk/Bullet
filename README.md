@@ -151,7 +151,15 @@ neu starten. Ein grüner Haken heißt: getestet, gebaut, hochgeladen.
 Auf jedem weiteren Gerät genauso anmelden, dann gleichen sich die Daten ab. Ohne
 Verbindung läuft die App weiter, und Änderungen werden nachgeholt.
 
-### 5. Erinnerungen an Deadlines
+### 5. Als App auf iPhone, iPad und Apple Watch
+
+Statt der Seite auf dem Home-Bildschirm geht Bullet auch als richtige App, mit Widgets,
+Erinnerungen, Siri und der Uhr: siehe [`apple/README.md`](apple/README.md). Alle Fassungen
+haben dasselbe Journal.
+
+### 6. Erinnerungen an Deadlines
+
+In der App erinnert das Gerät selbst (Zahnrad → Kalender). Ohne App über Google Kalender:
 
 Bullet legt im Google-Kalender einen eigenen Kalender **„Bullet“** an und trägt
 jede Deadline dort als ganztägigen Termin ein. Für die zwei Erinnerungen in Google
@@ -176,7 +184,8 @@ Ist eine Deadline erledigt, bleibt der Termin mit „✓“ stehen, aber ohne Er
 | `src/ui/` | die Ansichten: `Sidebar.tsx` (Masterliste, Kategorien, Laschen, Tausch), `WeekView.tsx` (Kopf der Woche, Tage), `CategoryView.tsx`, `Archive.tsx` (Archiv-Seite), `PageTabs.tsx` (Laschen rechts), `PostIt.tsx`, `Settings.tsx`, `drag.ts` (Ziehen mit dem Finger), `ink.tsx` (handgezeichnete Boxen, Kästchen, Durchstreichen), `Deco.tsx` (Fächer, Aufkleben, Zettel bei einem Meilenstein) und `decoPieces.tsx` (die Motive) |
 | `src/styles/` | Papier, Seitenleiste, Woche, Post-its, Deko |
 | `public/api.php`, `public/oauth.php`, `public/briefkasten.php`, `public/lib/bullet.php` | der Server: Google-Anmeldung, Kalender-Schlüssel, Abgleich, Briefkasten für Siri. Daten liegen in `bullet-daten/` auf dem Webspace, gesperrt per `.htaccess` |
-| `tests/` | Regeln (`npm test`) und Server (`npm run test:php`) |
+| `apple/`, `src/native.ts` | die Apps für iPhone, iPad und Apple Watch (siehe `apple/README.md`) und wie die Seite mit ihnen spricht |
+| `tests/` | Regeln (`npm test`) und Server (`npm run test:php`); `tests/apple` vergleicht die Regeln mit denen der Apps |
 
 Entwickeln: `npm install`, dann `npm run dev`. Ohne Server läuft die App als Vorschau
 mit Beispieldaten. `?heute=2026-10-08` in der Adresse tut so, als wäre ein anderer

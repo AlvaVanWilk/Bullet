@@ -462,6 +462,30 @@ Bedienung und Einrichtung: `README.md`.
   bullet-daten/familie.json). Jede Person hat eigene, getrennte Daten; wer entfernt wird,
   ist auf allen Geräten abgemeldet.
 
+## Apps für iPhone, iPad und Apple Watch (`apple/`, Beschreibung in `apple/README.md`)
+
+- iPhone und iPad zeigen genau diese Seite in einem Rahmen (WKWebView), dazu Widgets („Heute“ zum
+  Abhaken, „Masterliste“), Erinnerungen an Deadlines vom Gerät selbst (pro Gerät gewählt, Einstellungen →
+  Kalender, nur in der App zu sehen; „erledigt“ und „auf morgen“ in der Mitteilung), Siri („Neue Aufgabe in
+  Bullet“, „Was steht heute in Bullet“). Die Uhr ist eine eigene kleine App: heute, Masterliste, Training
+  (Sätze mit der Krone), auf dem Zifferblatt was offen ist. Gezeichnet wie das Journal: Papier, Handschrift
+  der Einstellung, Fineliner-Kästchen. Für sie gelten dieselben Regeln wie oben (nichts Wertendes, nichts
+  kommt von selbst in den Tag, keine Specials und keine Deko: die gibt es nur auf der Seite).
+- Alle gleichen sich über `api.php` ab, jede mit eigenem Journal auf dem Gerät (geht auch ohne Netz); Seite und
+  App sagen sich Änderungen sofort (`src/native.ts`, `apple/App/PageTalk.swift`), iPhone und Uhr einander direkt
+  (WatchConnectivity). Angemeldet wird nur auf iPhone und iPad (im Safari-Fenster, Google zeigt sich nicht in
+  Apps; zurück kommt ein einmaliges Ticket); die Uhr bekommt den Zugang vom iPhone.
+- Die Regeln stehen für die Apps noch einmal in Swift (`apple/BulletCore`). Wer in `src/lib` oder `src/store`
+  etwas ändert, was Tag, Liste, Haushalt, Endspurt, Training, Farben oder Zeichnungen betrifft, ändert es dort mit:
+  `npm test` vergleicht mit den aufgeschriebenen Journalen (`tests/apple`), neu aufschreiben mit
+  `APPLE_FIXTURES=write npx vitest run tests/unit/apple.test.ts`, nachrechnen mit
+  `swift test --package-path apple/BulletCore`; mit dem echten Server: `node tests/apple/contract.mjs`.
+- „Apps prüfen“ (GitHub, bei Änderungen in `apple/`) baut alles auf einem Mac und probiert es in den
+  Simulatoren aus (`apple/Probe`). Dort und beim Ausprobieren am Mac bleibt alles still (`Config.isQuiet`).
+- Aufs Gerät: `apple/aufspielen.command`. Kostenloses Apple-Konto: läuft sieben Tage, dann neu aufspielen (geht
+  automatisch), höchstens drei eigene Apps pro Gerät, keine Push-Nachrichten (Widgets holen Neues etwa alle
+  halbe Stunde). Die Team-ID steht nur in `apple/Eigenes.xcconfig` auf dem Mac, nie im Repository (es ist öffentlich).
+
 ## Technik
 
 - Preact + TypeScript + Vite. `src/lib` enthält die Regeln ohne Oberfläche und ist

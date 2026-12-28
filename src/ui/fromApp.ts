@@ -1,6 +1,6 @@
 // What the native app (iPhone, iPad) asks of the page: see src/native.ts.
 
-import { offerToApp } from '../native';
+import { inApp, offerToApp } from '../native';
 import { store } from '../store/store';
 import { currentDay, ui } from './state';
 
@@ -17,3 +17,4 @@ function open(taskId: string | null) {
 }
 
 offerToApp({ open });
+if (inApp) document.documentElement.classList.add('in-app');

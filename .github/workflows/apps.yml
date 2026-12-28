@@ -17,16 +17,23 @@ concurrency:
 
 jobs:
   apps:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iPad, was: ipad }
+          - { name: iPhone und Uhr, was: iphone uhr }
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Bauen und ausprobieren
-        run: bash apple/Probe/github.sh
+        run: bash apple/Probe/github.sh ${{ matrix.was }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bilder
+          name: Bilder ${{ matrix.name }}
           path: apple/build/bilder
           if-no-files-found: ignore
           retention-days: 3
