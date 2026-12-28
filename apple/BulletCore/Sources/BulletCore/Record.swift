@@ -69,6 +69,8 @@ public struct Task: Identifiable, Equatable, Sendable {
     public var areaId: String?
     public var parentId: String?
     public var pending: Pending?
+    /// on whom it waited last (`since`: when that was written)
+    public var waitedOn: Pending?
     public var byParent: ByParent?
     public var rank: Double?
     /// "haushalt" plans the chores of the day it is written into
@@ -99,6 +101,7 @@ public struct Task: Identifiable, Equatable, Sendable {
         areaId = f.string("areaId")
         parentId = f.string("parentId").flatMap { $0.isEmpty ? nil : $0 }
         pending = f["pending"]?.fields.map { Pending(who: $0.string("who") ?? "", since: $0.number("since") ?? 0) }
+        waitedOn = f["waitedOn"]?.fields.map { Pending(who: $0.string("who") ?? "", since: $0.number("at") ?? 0) }
         byParent = f["byParent"]?.fields.map { ByParent(at: $0.number("at") ?? 0, was: $0.string("was") ?? "") }
         rank = f.number("rank")
         smart = f.string("smart")
@@ -381,8 +384,6 @@ public struct Settings: Equatable, Sendable {
     public var calendars: [String: String] = [:]
     /// the calendar the page writes the deadlines into
     public var bulletCalendarId: String?
-    /// whom something waited on, the last one first (remembered by the page)
-    public var waitedOn: [String] = []
 
     public init() {}
 
@@ -397,6 +398,5 @@ public struct Settings: Equatable, Sendable {
         choreMinutes = f["choreMinutes"]?.array?.compactMap(\.number) ?? choreMinutes
         for (id, role) in f["calendars"]?.fields?.all.map({ ($0.key, $0.value) }) ?? [] { calendars[id] = role.string }
         bulletCalendarId = f.string("bulletCalendarId")
-        waitedOn = f["waitedOn"]?.array?.compactMap(\.string) ?? []
     }
 }

@@ -26,7 +26,8 @@ function take(r) {
   if (_seq && (r.updatedAt < had.updatedAt || (r.updatedAt === had.updatedAt && Buffer.compare(Buffer.from(JSON.stringify(r)), Buffer.from(JSON.stringify(had))) <= 0))) return;
   records.set(r.id, { ...r, _seq: ++seq });
 }
-journal().forEach(take);
+const begin = () => { records.clear(); sessions.clear(); journal().forEach(take); };
+begin();
 
 const read = async (req) => { const parts = []; for await (const p of req) parts.push(p); return Buffer.concat(parts).toString('utf8'); };
 
@@ -61,8 +62,19 @@ async function api(req, res, url) {
   answer(200, { ok: true, rejected: [], seq, changes: [...records.values()].filter((r) => r._seq > body.since).map(({ _seq, ...r }) => r) });
 }
 
+/** until then nothing here answers (?action=away&seconds=…: as if there were no network) */
+let awayUntil = 0;
+
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
+  const action = url.searchParams.get('action');
+  if (action === 'away') {
+    awayUntil = Date.now() + 1000 * Number(url.searchParams.get('seconds'));
+    return res.end('{"ok":true}');
+  }
+  // the made-up journal anew, for the next device
+  if (action === 'begin') { begin(); return res.end('{"ok":true}'); }
+  if (Date.now() < awayUntil && action !== 'look') return req.socket.destroy();
   try {
     if (url.pathname === '/bullet/api.php') return await api(req, res, url);
     if (url.pathname === '/bullet/oauth.php') {

@@ -2,31 +2,110 @@
 
 import XCTest
 
-final class WatchProbe: XCTestCase {
-    let app = XCUIApplication(bundleIdentifier: "de.alva-van-wilk.bullet.watchkitapp")
+final class WatchProbe: Probe {
+    override var app: XCUIApplication { bullet }
+    override var device: String { "uhr" }
+    let bullet = XCUIApplication(bundleIdentifier: "de.alva-van-wilk.bullet.watchkitapp")
 
-    override func setUp() { continueAfterFailure = true }
-
-    func picture(_ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["BILDER"] else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/uhr-\(name).png"))
+    /// at the page with this title
+    func open(_ page: Int = 0) {
+        app.launch()
+        soon("the journal is there", within: 60) { words("Paket zur Post bringen").exists }
+        for _ in 0..<page { app.swipeLeft(); pause(1.2) }
     }
 
-    func pause(_ seconds: Double) { RunLoop.current.run(until: Date() + seconds) }
+    func words(_ text: String) -> XCUIElement { app.staticTexts[text].firstMatch }
 
     func test1Start() {
         app.launch()
         pause(3)
         picture("01-start")
-        XCTAssert(app.staticTexts["Paket zur Post bringen"].firstMatch.waitForExistence(timeout: 60), "the journal came over from the phone")
+        soon("the journal came over from the iPhone", within: 90) { words("Paket zur Post bringen").exists }
         pause(1)
         picture("02-heute")
+        print(app.debugDescription.prefix(9000))
+        app.swipeUp()
+        pause(1.5)
+        picture("03-heute-weiter")
+        app.swipeUp()
+        pause(1.5)
+        picture("04-heute-unten")
+        app.swipeLeft()
+        pause(1.5)
+        picture("05-liste")
+        app.swipeUp()
+        pause(1.5)
+        picture("06-liste-weiter")
+        app.swipeLeft()
+        pause(1.5)
+        picture("07-training")
+    }
+
+    func test2Tick() {
+        open()
+        tap("Paket zur Post bringen: erledigt")
+        pause(1)
+        picture("08-abgehakt")
+        soon("ticked on the Watch, the server knows") { isDone("Paket zur Post bringen") }
+    }
+
+    func test3Note() {
+        open()
+        words("Paket zur Post bringen").tap()
+        pause(1.5)
+        picture("09-zettel")
+        app.terminate()
+        // done while parts are open: it asks
+        open()
+        app.swipeUp(velocity: .slow)
+        tap("Bericht für Jonas fertig schreiben: erledigt")
+        pause(2)
+        picture("10-teile")
         print(app.debugDescription.prefix(5000))
-        app.swipeLeft()
+        app.swipeUp()
+        pause(1)
+        picture("11-teile-weiter")
+        app.swipeUp()
+        tap("fertig")
+        pause(1.5)
+        picture("12-danach")
+        soon("done, with its parts left open") { isDone("Bericht für Jonas fertig schreiben") && !isDone("Zahlen eintragen") }
+    }
+
+    func test4Training() {
+        open(2)
+        tap("Beinpresse")
         pause(2)
-        picture("03-liste")
-        app.swipeLeft()
+        picture("13-saetze")
+        XCUIDevice.shared.rotateDigitalCrown(delta: 0.3)
+        pause(1)
+        picture("14-gedreht")
+        app.swipeUp()
+        pause(1)
+        picture("15-saetze-weiter")
+        tap("✓ Satz speichern")
         pause(2)
-        picture("04-training")
+        picture("16-gespeichert")
+        soon("a set saved on the Watch, the server knows") {
+            records.contains { $0["type"] as? String == "lift" && $0["exerciseId"] as? String == "presse" && $0["day"] as? String == today }
+        }
+    }
+
+    func test5Write() {
+        open(1)
+        guard tap("+ Aufgabe …") else { return }
+        pause(2.5)
+        picture("17-schreiben")
+        print(app.debugDescription.prefix(5000))
+        let field = app.textFields.firstMatch
+        if field.waitForExistence(timeout: 4) {
+            field.typeText("Von der Uhr")
+            pause(1)
+            picture("18-geschrieben")
+            tap("Fertig", "Done", within: 6, needed: false)
+            pause(1)
+            soon("written on the Watch, the server knows") { task("Von der Uhr") != nil }
+        }
+        picture("19-danach")
     }
 }

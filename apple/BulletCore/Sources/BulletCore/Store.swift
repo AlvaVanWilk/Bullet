@@ -107,14 +107,15 @@ public final class Store {
     public func addTask(_ text: String, projectId: String? = nil) -> Task? {
         let read = Words.readBang(text)
         guard !read.text.isEmpty else { return nil }
-        // written into a project: it takes the project's category
-        let category = live(projectId, "project")?.fields.string("categoryId")
+        // written into a project: it takes the project's category (deleted meanwhile: it stands in the list)
+        let project = live(projectId, "project")
+        let category = project?.fields.string("categoryId")
         var fields: [(String, JSON)] = [
             ("id", .string(newId())), ("type", .string("task")), ("updatedAt", JSON(0)), ("text", .string(read.text)),
             ("categoryId", JSON(category)), ("important", .bool(read.important)), ("deadline", .null),
             ("createdAt", JSON(now())), ("doneAt", .null), ("doneDay", .null),
         ]
-        if let projectId { fields.append(("projectId", .string(projectId))) }
+        if let project { fields.append(("projectId", .string(project.id))) }
         return Task(create(fields))
     }
 
@@ -254,7 +255,9 @@ public final class Store {
         } else {
             pending = .object(Fields([("who", .string(name)), ("since", JSON(now()))]))
         }
-        put(r, [("pending", pending), ("byParent", .null)])
+        // (the name is offered again, also when nothing lies with them any more)
+        let named: [(String, JSON)] = name.isEmpty ? [] : [("waitedOn", .object(Fields([("who", .string(name)), ("at", JSON(now()))])))]
+        put(r, [("pending", pending), ("byParent", .null)] + named)
     }
 
     public enum Settling: String, Sendable { case done, pending, open }

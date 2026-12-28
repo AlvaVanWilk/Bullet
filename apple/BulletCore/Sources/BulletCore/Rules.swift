@@ -151,12 +151,19 @@ extension Snapshot {
         return done.contains { $0.1?.retro != true } || !rushProjects.contains { !rushQueue($0.id).queue.isEmpty }
     }
 
-    /// Whom things were given to before, the latest first (to pick again).
+    /// Whom things were given to before, the latest first (to pick again): also when nothing
+    /// lies with them any more.
     public var pendingNames: [String] {
-        let waiting = tasks.compactMap { t in t.deleted ? nil : t.pending }.stableSorted { $0.since > $1.since }
-        var seen = Set<String>()
-        return (settings.waitedOn + waiting.map { $0.who.trimmingCharacters(in: .whitespacesAndNewlines) })
-            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        var latest: [String: Pending] = [:]
+        var order: [String] = []
+        for p in tasks.flatMap({ $0.deleted ? [] : [$0.waitedOn, $0.pending] }) {
+            guard let p else { continue }
+            let who = p.who.trimmingCharacters(in: .whitespacesAndNewlines), key = who.lowercased()
+            guard !key.isEmpty, (latest[key]?.since ?? -1) < p.since else { continue }
+            if latest[key] == nil { order.append(key) }
+            latest[key] = Pending(who: who, since: p.since)
+        }
+        return order.compactMap { latest[$0] }.stableSorted { $0.since > $1.since }.prefix(12).map(\.who)
     }
 
     /// Whether the task stands open in today's page (a deadline pushed to tomorrow does not).

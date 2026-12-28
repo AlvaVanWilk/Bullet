@@ -12,12 +12,17 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		B01137000000010000000003 /* Phone */ = {
+		B01137000000010000000003 /* Both */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Both;
+			sourceTree = "<group>";
+		};
+		B01137000000010000000004 /* Phone */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Phone;
 			sourceTree = "<group>";
 		};
-		B01137000000010000000004 /* Watch */ = {
+		B01137000000010000000005 /* Watch */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Watch;
 			sourceTree = "<group>";
@@ -25,14 +30,14 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		B01137000000010000000005 /* Frameworks */ = {
+		B01137000000010000000006 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B01137000000010000000006 /* Frameworks */ = {
+		B01137000000010000000007 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -42,16 +47,17 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		B01137000000010000000007 = {
+		B01137000000010000000008 = {
 			isa = PBXGroup;
 			children = (
-				B01137000000010000000003 /* Phone */,
-				B01137000000010000000004 /* Watch */,
-				B01137000000010000000008 /* Products */,
+				B01137000000010000000003 /* Both */,
+				B01137000000010000000004 /* Phone */,
+				B01137000000010000000005 /* Watch */,
+				B01137000000010000000009 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		B01137000000010000000008 /* Products */ = {
+		B01137000000010000000009 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				B01137000000010000000001 /* ProbePhone.xctest */,
@@ -63,40 +69,42 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		B01137000000010000000009 /* ProbePhone */ = {
+		B0113700000001000000000A /* ProbePhone */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B0113700000001000000000A /* Build configuration list for PBXNativeTarget "ProbePhone" */;
+			buildConfigurationList = B0113700000001000000000B /* Build configuration list for PBXNativeTarget "ProbePhone" */;
 			buildPhases = (
-				B0113700000001000000000B /* Sources */,
-				B01137000000010000000005 /* Frameworks */,
-				B0113700000001000000000C /* Resources */,
+				B0113700000001000000000C /* Sources */,
+				B01137000000010000000006 /* Frameworks */,
+				B0113700000001000000000D /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				B01137000000010000000003 /* Phone */,
+				B01137000000010000000003 /* Both */,
+				B01137000000010000000004 /* Phone */,
 			);
 			name = ProbePhone;
 			productName = ProbePhone;
 			productReference = B01137000000010000000001 /* ProbePhone.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
-		B0113700000001000000000D /* ProbeWatch */ = {
+		B0113700000001000000000E /* ProbeWatch */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B0113700000001000000000E /* Build configuration list for PBXNativeTarget "ProbeWatch" */;
+			buildConfigurationList = B0113700000001000000000F /* Build configuration list for PBXNativeTarget "ProbeWatch" */;
 			buildPhases = (
-				B0113700000001000000000F /* Sources */,
-				B01137000000010000000006 /* Frameworks */,
-				B01137000000010000000010 /* Resources */,
+				B01137000000010000000010 /* Sources */,
+				B01137000000010000000007 /* Frameworks */,
+				B01137000000010000000011 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				B01137000000010000000004 /* Watch */,
+				B01137000000010000000003 /* Both */,
+				B01137000000010000000005 /* Watch */,
 			);
 			name = ProbeWatch;
 			productName = ProbeWatch;
@@ -106,41 +114,41 @@
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		B01137000000010000000011 /* Project object */ = {
+		B01137000000010000000012 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastUpgradeCheck = 2700;
 			};
-			buildConfigurationList = B01137000000010000000012 /* Build configuration list for PBXProject "Probe" */;
+			buildConfigurationList = B01137000000010000000013 /* Build configuration list for PBXProject "Probe" */;
 			developmentRegion = de;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				de,
 				Base,
 			);
-			mainGroup = B01137000000010000000007;
+			mainGroup = B01137000000010000000008;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
-			productRefGroup = B01137000000010000000008 /* Products */;
+			productRefGroup = B01137000000010000000009 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				B01137000000010000000009 /* ProbePhone */,
-				B0113700000001000000000D /* ProbeWatch */,
+				B0113700000001000000000A /* ProbePhone */,
+				B0113700000001000000000E /* ProbeWatch */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		B0113700000001000000000C /* Resources */ = {
+		B0113700000001000000000D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B01137000000010000000010 /* Resources */ = {
+		B01137000000010000000011 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -150,14 +158,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		B0113700000001000000000B /* Sources */ = {
+		B0113700000001000000000C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B0113700000001000000000F /* Sources */ = {
+		B01137000000010000000010 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -167,7 +175,7 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		B01137000000010000000013 /* Debug */ = {
+		B01137000000010000000014 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
@@ -184,7 +192,7 @@
 			};
 			name = Debug;
 		};
-		B01137000000010000000014 /* Debug */ = {
+		B01137000000010000000015 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_BUNDLE_IDENTIFIER = "de.alva-van-wilk.bullet.probe";
@@ -195,7 +203,7 @@
 			};
 			name = Debug;
 		};
-		B01137000000010000000015 /* Debug */ = {
+		B01137000000010000000016 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_BUNDLE_IDENTIFIER = "de.alva-van-wilk.bullet.probewatch";
@@ -209,15 +217,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		B01137000000010000000012 /* Build configuration list */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				B01137000000010000000013 /* Debug */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
-		};
-		B0113700000001000000000A /* Build configuration list */ = {
+		B01137000000010000000013 /* Build configuration list */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B01137000000010000000014 /* Debug */,
@@ -225,7 +225,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		B0113700000001000000000E /* Build configuration list */ = {
+		B0113700000001000000000B /* Build configuration list */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B01137000000010000000015 /* Debug */,
@@ -233,7 +233,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		B0113700000001000000000F /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B01137000000010000000016 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 /* End XCConfigurationList section */
 	};
-	rootObject = B01137000000010000000011 /* Project object */;
+	rootObject = B01137000000010000000012 /* Project object */;
 }

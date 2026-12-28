@@ -19,7 +19,7 @@ export function journal(now = new Date()) {
   add('settings', 'settings', {
     paperSidebar: 'dots', paperMain: 'dots', colorMode: 'text', font: 'patrick', hideDoneAfterDays: 7, calendars: {}, bulletCalendarId: null,
     reminders: 'eve', dayFormat: 'zahl', dayStyle: 'marker', sounds: true, listClearedAt: 0, cover: 'nachtblau', followUpsAdopted: true, deco: true,
-    waitedOn: ['Jonas', 'Mira'], choreMinutes: [30, 30, 30, 30, 30, 30, 30],
+    choreMinutes: [30, 30, 30, 30, 30, 30, 30],
   });
   const category = (id, name, color) => add('category', id, { name, color, createdAt: at(-60) });
   category('haus', 'Zuhause', 'gruen');

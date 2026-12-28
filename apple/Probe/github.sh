@@ -49,19 +49,27 @@ start() { # UDID: started in German
   xcrun simctl shutdown "$1"; xcrun simctl boot "$1"; xcrun simctl bootstatus "$1" -b > /dev/null
 }
 
-probe() { # scheme, UDID, name
+probe() { # scheme, UDID, name, and which of its probes
   TEST_RUNNER_BILDER="$PICTURES" xcodebuild -project apple/Probe/Probe.xcodeproj -scheme "$1" -destination "id=$2" -derivedDataPath "$BUILD/probe" \
-    test-without-building > "$BUILD/$3.txt" 2>&1 || failed=1
+    "${@:4}" test-without-building > "$BUILD/$3.txt" 2>&1 || failed=1
   grep -E "Test Case.*(passed|failed)|error:|\*\* " "$BUILD/$3.txt" | cut -c1-300
 }
 
-look() { curl -s "http://localhost:8790/bullet/api.php?action=look"; }
+said() { # UDID, process: what went wrong in it, as the system noted it
+  xcrun simctl spawn "$1" log show --last 25m --style compact --predicate "process BEGINSWITH \"$2\" AND (messageType == error OR messageType == fault)" 2>/dev/null \
+    | cut -c1-330 | sed -E 's/^[0-9-]+ [0-9:.]+ //' | sort | uniq -c | sort -rn | head -"${3:-25}"
+}
+
+anew() { curl -s "http://localhost:8790/bullet/api.php?action=begin" > /dev/null; }
+# (the keyboard of the device, not the one of the Mac)
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 
 if [[ " $WHAT " == *" ipad "* ]]; then
   say iPad
   PAD=$(newest iOS "iPad Pro 13-inch")
   start "$PAD"; xcrun simctl install "$PAD" "$APP"
-  probe ProbePhone "$PAD" ipad
+  probe ProbePhone "$PAD" ipad -skip-testing:ProbePhone/PhoneProbe/test9FromWatch
+  said "$PAD" Bullet
   xcrun simctl shutdown "$PAD"
 fi
 if [[ " $WHAT " == *" iphone "* || " $WHAT " == *" uhr "* ]]; then
@@ -69,19 +77,25 @@ if [[ " $WHAT " == *" iphone "* || " $WHAT " == *" uhr "* ]]; then
   PHONE=$(newest iOS "iPhone Air"); WATCH=$(newest watchOS "Apple Watch Series 11 (42mm)")
   xcrun simctl pair "$WATCH" "$PHONE"
   xcrun simctl list pairs
+  anew
   start "$PHONE"; xcrun simctl install "$PHONE" "$APP"
-  probe ProbePhone "$PHONE" iphone
+  probe ProbePhone "$PHONE" iphone -skip-testing:ProbePhone/PhoneProbe/test9FromWatch
+  said "$PHONE" Bullet
 fi
 if [[ " $WHAT " == *" uhr "* ]]; then
   say Uhr
   start "$WATCH"; xcrun simctl install "$WATCH" "$WATCHAPP"
+  xcrun simctl list pairs
+  xcrun simctl launch "$PHONE" $ID
   probe ProbeWatch "$WATCH" uhr
+  said "$WATCH" Bullet
+  probe ProbePhone "$PHONE" iphone-uhr -only-testing:ProbePhone/PhoneProbe/test9FromWatch
 fi
 
 say Server
-tail -40 "$BUILD/server.txt"
+tail -60 "$BUILD/server.txt"
 for f in "$PICTURES"/*.png; do sips -Z 1500 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null && rm "$f"; done
 ls -la "$PICTURES"
-for f in ipad iphone uhr; do [ -f "$BUILD/$f.txt" ] && cp "$BUILD/$f.txt" "$PICTURES/$f.txt"; done
+for f in ipad iphone uhr iphone-uhr; do [ -f "$BUILD/$f.txt" ] && cp "$BUILD/$f.txt" "$PICTURES/$f.txt"; done
 xcrun simctl shutdown all
 exit $failed

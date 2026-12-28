@@ -16,7 +16,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "B01137000000010000000009"
+               BlueprintIdentifier = "B0113700000001000000000A"
                BuildableName = "ProbePhone.xctest"
                BlueprintName = "ProbePhone"
                ReferencedContainer = "container:Probe.xcodeproj">
