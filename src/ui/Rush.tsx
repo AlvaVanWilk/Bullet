@@ -3,12 +3,14 @@
 // it is struck through for a moment and the next one moves up. On the project page
 // (and its slip) the spurt is begun, moved on or ended.
 
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { addDays, parseDay, shortWeekday, type DayKey } from '../lib/dates';
 import { projectInk } from '../lib/colors';
 import type { Project, Task } from '../lib/model';
 import { moveInRush, RUSH_NEXT, RUSH_SPANS, rushDaysLeft, rushProjects, rushQueue } from '../lib/rush';
 import { store } from '../store/store';
+import { FollowToggle } from './Follow';
 import { Checkbox, HandBox, NoteMark, PendingWho, TaskText } from './ink';
 import { NewLine } from './NewLine';
 import { ProjectIcon } from './ProjectIcon';
@@ -29,6 +31,26 @@ export function RushBoxes(props: { today: DayKey }) {
     <div class="rush-boxes">
       {rushes.map((p) => <RushBox key={p.id} project={p} today={props.today} />)}
     </div>
+  );
+}
+
+/** In a day: what was ticked in a spurt, one line for all of it; a tap folds the tasks out. */
+export function RushDoneRow(props: { project: Project; count: number; children: () => ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  const p = props.project;
+  return (
+    <>
+      <li class="dtask rush-done" onClick={() => setOpen(!open)}>
+        <ProjectIcon project={p} class="margin-icon" />
+        <span class="rush-done-box" aria-hidden="true"><Checkbox state="done" important={false} seed={`rushdone${p.id}`} label="" /></span>
+        <span class="dtask-text">
+          <TaskText text={p.name} />
+          <span class="rush-done-n">· {props.count} erledigt</span>
+        </span>
+        <FollowToggle mark="triangle" count={props.count} open={open} seed={`rushdone${p.id}`} what={`Erledigtes aus ${p.name}`} showCount={false} onToggle={() => setOpen(!open)} />
+      </li>
+      {open && <li class="rush-fold"><ul>{props.children()}</ul></li>}
+    </>
   );
 }
 

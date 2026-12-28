@@ -251,6 +251,11 @@ Bedienung und Einrichtung: `README.md`.
   Wartende stehen unten („wartet: …“), Strandkorb und wartende Folgeaufgaben nicht. Unten „bis Mi 23.12. · noch
   n Tage“; ist die Zeit um und noch etwas offen: „3 Tage mehr“ oder „Endspurt beenden“; alles erledigt: „Alles
   erledigt.“ und „Endspurt beenden“. Nichts kommt von selbst in den Tag.
+  Im Endspurt Abgehaktes steht im Tag zusammengefasst (`foldRushDone`, `entry.rush`): ab zwei eine Zeile
+  „Weihnachten · 7 erledigt“ mit Projektbild und Dreieck (anfangs zu, antippen klappt sie eingerückt aus),
+  unter den übrigen Aufgaben; auch in früheren Tagen und nach dem Ende des Endspurts. Ebenso alles aus einem
+  Projekt, das nur als erledigt in den Tag kam (`entry.retro`). Von Hand in den Tag Geschriebenes bleibt eine
+  eigene Zeile, außer am Tag, an dem das Projekt abgeschlossen wurde: dann kommt alles in die eine Zeile.
 - Strandkorb (`task.parked`, `src/ui/Parked.tsx`): ein Parkplatz ohne Scham für Aufgaben, die schon lange
   in der Liste stehen und drücken. „⛱ in den Strandkorb“ im Post-it (auch im Hinweis „oft mitgenommen“ und
   in der Mehrfachauswahl) → raus aus Masterliste, Kategorien, Projektseiten, Vorschlägen und Zettel „für
@@ -318,6 +323,10 @@ Bedienung und Einrichtung: `README.md`.
   davor, „früher“ mit Datum), und schreibt sie dort abgehakt hinein (`entry.retro`;
   dort wieder angetippt, verschwindet sie aus dem Tag). In Tage ziehen geht weiterhin
   nur nach heute.
+- Erledigt-Tag nachträglich ändern (`changeDoneDay`): im Post-it jeder erledigten Aufgabe (auch im Tag und im
+  Archiv) „✓ erledigt heute · anderer Tag …“ → dieselbe Tagesauswahl. Sie steht dann dort abgehakt; stand sie
+  im alten Tag nur als erledigt (`entry.retro`), geht sie dort weg, von Hand Hineingeschriebenes bleibt (blass).
+  Mit ihr zusammen erledigte Unteraufgaben gehen mit; `doneAt` (Abhak-Zeitpunkt) bleibt.
 - Deko (`deco`, `award`; Regeln in `src/lib/milestones.ts`, Motive in `src/ui/decoPieces.tsx`):
   Besondere Momente schenken je einmal einen Stempel, Sticker, eine Kritzelei oder
   Washi-Tape. Belohnung als kleines Extra, kein Fokus: keine Liste, kein Fortschritt,

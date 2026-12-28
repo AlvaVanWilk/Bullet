@@ -296,6 +296,34 @@ describe('hiding appointments', () => {
     expect(s.snapshot().entries.filter((e) => !e.deleted).map((e) => e.day)).toEqual(['2026-10-09']);
   });
 
+  it('changes afterwards on which day a task was done', () => {
+    const s = makeStore();
+    s.today = () => '2026-10-10';
+    const days = (id: string) => s.snapshot().entries.filter((e) => !e.deleted && e.taskId === id).map((e) => [e.day, !!e.retro]).sort();
+    const t = s.addTaskOn('Brief einwerfen', '2026-10-10')!;
+    const part = s.addTask('Marke kaufen', null, { parentId: t.id })!;
+    s.toggleDone(t.id, '2026-10-10');
+    s.settleSubtasks(t.id, [{ id: part.id, choice: 'done' }], '');
+    const at = s.task(t.id)!.doneAt;
+    s.changeDoneDay(t.id, '2026-10-08');
+    // written into today by hand, so it stays there, too; its part went along
+    expect(s.task(t.id)).toMatchObject({ doneDay: '2026-10-08', doneAt: at });
+    expect(s.task(part.id)!.doneDay).toBe('2026-10-08');
+    expect(days(t.id)).toEqual([['2026-10-08', true], ['2026-10-10', false]]);
+    // on again: the day it was only written into as done lets go of it
+    s.changeDoneDay(t.id, '2026-10-09');
+    expect(days(t.id)).toEqual([['2026-10-09', true], ['2026-10-10', false]]);
+    // never in the future
+    s.changeDoneDay(t.id, '2026-10-11');
+    expect(s.task(t.id)!.doneDay).toBe('2026-10-09');
+    // back to where it stood
+    s.changeDoneDay(t.id, '2026-10-10');
+    expect(days(t.id)).toEqual([['2026-10-10', false]]);
+    // opened again, its part opens with it
+    s.toggleDone(t.id, '2026-10-10');
+    expect(s.task(part.id)!.doneAt).toBeNull();
+  });
+
   it('gives a project areas: boxes in an order of their own; tasks go with their area, follow-ups with their mother', () => {
     const s = makeStore();
     const p = s.addProject('App')!;

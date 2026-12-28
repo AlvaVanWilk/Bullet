@@ -216,6 +216,7 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
   const [note, setNote] = useState(task?.note ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [askDay, setAskDay] = useState(false);
+  const [moveDay, setMoveDay] = useState(false);
   const latest = useRef({ text, note });
   latest.current = { text, note };
   // what text and note said when they were last taken from the task or saved: only what was
@@ -404,6 +405,16 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
         <FollowSection task={task} />
       </div>
 
+      {/* done, but really on another day */}
+      {task.doneAt != null && task.doneDay && !task.smart && (
+        <div class="note-row note-done-day">
+          <span class="note-bang">✓ erledigt {task.doneDay === today ? 'heute' : `am ${shortDate(task.doneDay)}`}</span>
+          <button type="button" class="link quiet" aria-expanded={moveDay} onClick={() => setMoveDay(!moveDay)}>anderer Tag …</button>
+        </div>
+      )}
+      {moveDay && task.doneDay && (
+        <DonePicker today={today} current={task.doneDay} onPick={(day) => { store.changeDoneDay(task.id, day); props.close(); }} />
+      )}
       {askDay && <DonePicker today={today} onPick={finish} />}
       {props.target.entryId && props.target.day === today && task.doneAt == null && (
         <button
@@ -549,7 +560,7 @@ export function WhoPicker(props: {
 }
 
 /** On which day a task was done that stands in no day (today, the six days before, or earlier). */
-function DonePicker(props: { today: DayKey; onPick: (day: DayKey) => void }) {
+function DonePicker(props: { today: DayKey; /** the day it says now */ current?: DayKey; onPick: (day: DayKey) => void }) {
   const days = [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(props.today, -n));
   const label = (day: DayKey, i: number) => (i === 0 ? 'heute' : i === 1 ? 'gestern' : `${shortWeekday(day)} ${parseDay(day).getDate()}.`);
   return (
@@ -557,7 +568,7 @@ function DonePicker(props: { today: DayKey; onPick: (day: DayKey) => void }) {
       <span class="note-label">Wann erledigt?</span>
       <div class="note-when-days">
         {days.map((day, i) => (
-          <button key={day} type="button" class="chip" onClick={() => props.onPick(day)}>{label(day, i)}</button>
+          <button key={day} type="button" class={`chip ${day === props.current ? 'on' : ''}`} onClick={() => props.onPick(day)}>{label(day, i)}</button>
         ))}
       </div>
       <label class="note-when-older">
@@ -565,6 +576,7 @@ function DonePicker(props: { today: DayKey; onPick: (day: DayKey) => void }) {
         <input
           type="date"
           max={addDays(props.today, -7)}
+          value={props.current && compareDays(props.current, addDays(props.today, -7)) <= 0 ? props.current : ''}
           onChange={(e) => {
             const v = (e.target as HTMLInputElement).value;
             if (v && compareDays(v, props.today) <= 0) props.onPick(v);

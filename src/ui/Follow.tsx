@@ -43,7 +43,7 @@ export function FollowToggle(props: {
       {props.mark === 'triangle'
         ? <FoldMark open={props.open} seed={props.seed} />
         : <TurnMark open={props.open} seed={props.seed} />}
-      {(props.count > 1 || props.showCount) && <small>{props.count}</small>}
+      {(props.showCount ?? props.count > 1) && <small>{props.count}</small>}
     </button>
   );
 }
