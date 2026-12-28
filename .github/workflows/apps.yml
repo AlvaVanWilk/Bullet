@@ -1,0 +1,32 @@
+# Builds the native apps (apple/) on a Mac of GitHub's and tries them there in the
+# simulators, with a made-up journal (apple/Probe). Nothing is signed or published.
+
+name: Apps prüfen
+
+on:
+  push:
+    paths: ['apple/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apps:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bauen und ausprobieren
+        run: sh apple/Probe/github.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder
+          path: apple/build/bilder
+          if-no-files-found: ignore
+          retention-days: 3
