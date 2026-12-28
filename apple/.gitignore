@@ -1,0 +1,5 @@
+Eigenes.xcconfig
+xcuserdata/
+*.xcuserstate
+build/
+.DS_Store

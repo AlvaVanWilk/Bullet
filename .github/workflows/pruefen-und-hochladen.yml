@@ -111,12 +111,14 @@ jobs:
           fi
 
           sudo apt-get install -y -qq lftp > /dev/null
+          # (the built files first: the page never names one that is not there yet)
           lftp -c "
             set sftp:auto-confirm yes;
             set net:max-retries 3;
             set net:timeout 30;
             open --env-password -u \"$IONOS_SFTP_USER\" sftp://$IONOS_SFTP_HOST;
             mkdir -p -f \"$ordner\";
+            mirror --reverse --parallel=4 ./dist/assets/ \"$ordner/assets\";
             mirror --reverse --parallel=4 \
               --exclude-glob bullet-daten/ \
               ./dist/ \"$ordner\"
