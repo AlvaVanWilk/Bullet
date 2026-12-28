@@ -31,8 +31,12 @@ class Probe: XCTestCase {
 
     func lost(_ what: String, in shown: XCUIApplication? = nil) {
         XCTFail("missing: \(what)")
-        picture("fehlt-\(what.replacingOccurrences(of: "/", with: "-").prefix(40))")
-        print("=== \(what)\n\((shown ?? app).debugDescription.prefix(9000))\n===")
+        // (GitHub takes no colon in the name of a file)
+        picture("fehlt-\(what.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-").prefix(40))")
+        let place = shown ?? app
+        let texts = place.staticTexts.allElementsBoundByIndex.prefix(14).map(\.label).filter { !$0.isEmpty }
+        print("on the screen: \(texts.joined(separator: " | ").prefix(400))")
+        print("=== \(what)\n\(place.debugDescription.prefix(9000))\n===")
     }
 
     /// Tapped if it comes, by one of its names (iOS may speak English or German).

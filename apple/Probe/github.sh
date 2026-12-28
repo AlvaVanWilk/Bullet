@@ -54,7 +54,7 @@ start() { # UDID: started in German
 probe() { # scheme, UDID, name, and which of its probes
   TEST_RUNNER_BILDER="$PICTURES" xcodebuild -project apple/Probe/Probe.xcodeproj -scheme "$1" -destination "id=$2" -derivedDataPath "$BUILD/probe" \
     "${@:4}" test-without-building > "$BUILD/$3.txt" 2>&1 || failed=1
-  grep -E "Test Case.*(passed|failed)|error:|\*\* " "$BUILD/$3.txt" | cut -c1-300
+  grep -E "Test Case.*(passed|failed)|error:|\*\* |^on the screen: " "$BUILD/$3.txt" | cut -c1-420
 }
 
 said() { # UDID, process: what went wrong in it, as the system noted it
