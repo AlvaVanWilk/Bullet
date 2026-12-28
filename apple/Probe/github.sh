@@ -1,22 +1,87 @@
-#!/bin/sh
-# What the workflow "Apps prüfen" does on a Mac of GitHub's.
+#!/bin/bash
+# What the workflow "Apps prüfen" does on a Mac of GitHub's: builds the apps and tries them
+# in the simulators against the stand-in server. Pictures land in apple/build/bilder.
+#   bash apple/Probe/github.sh [ipad] [iphone] [uhr]
 cd "$(dirname "$0")/../.."
-mkdir -p apple/build/bilder
-ls -d /Applications/Xcode*.app
+ROOT=$PWD
+BUILD=$ROOT/apple/build
+PICTURES=$BUILD/bilder
+ID=de.alva-van-wilk.bullet
+mkdir -p "$PICTURES"
+WHAT="${*:-ipad iphone uhr}"
 XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
 export DEVELOPER_DIR="$XCODE/Contents/Developer"
-xcodebuild -version
-xcodebuild -showsdks | grep -i simulator
-xcrun simctl list runtimes
-xcrun simctl list devices available | grep -E "^--|iPhone 1[67]|iPhone Air|iPad Pro|Series|Ultra" | head -60
-df -h / | tail -1
-echo "== Kern"
-swift test --package-path apple/BulletCore 2>&1 | grep -E "error|✘|↳|Test run" | tail -30
-echo "== Bauen"
-xcodebuild -project apple/Bullet.xcodeproj -scheme Bullet -configuration Debug \
-  -destination "generic/platform=iOS Simulator" -derivedDataPath apple/build ARCHS=arm64 \
-  BULLET_ADRESSE=http://localhost:8790/bullet/ build > apple/build/bau.txt 2>&1
-echo "xcodebuild: $?"
-grep -E "error:|\.swift:[0-9]+:[0-9]+: warning" apple/build/bau.txt | sed "s#$PWD/##" | sort -u | head -120
-tail -5 apple/build/bau.txt
-exit 0
+xcodebuild -version | head -1
+failed=0
+
+say() { echo; echo "== $* ($(date +%H:%M:%S))"; }
+problems() { grep -E "error:|\.swift:[0-9]+:[0-9]+: warning" "$1" | sed "s#$ROOT/##" | sort -u | head -80; }
+
+say Kern
+swift test --package-path apple/BulletCore 2>&1 | grep -E "error|✘|↳ .*:|Test run" | tail -30
+
+say Seite
+npm ci --no-audit --no-fund --silent && npm run build --silent | tail -2
+node apple/Probe/server.mjs 8790 > "$BUILD/server.txt" 2>&1 &
+
+say Bauen
+xcodebuild -project apple/Bullet.xcodeproj -scheme Bullet -configuration Debug -destination "generic/platform=iOS Simulator" \
+  -derivedDataPath "$BUILD" ARCHS=arm64 BULLET_ADRESSE=http://localhost:8790/bullet/ build > "$BUILD/bau.txt" 2>&1 || { echo "nicht gebaut"; failed=1; }
+problems "$BUILD/bau.txt"
+[ $failed = 1 ] && { tail -40 "$BUILD/bau.txt"; exit 1; }
+APP=$BUILD/Build/Products/Debug-iphonesimulator/Bullet.app
+WATCHAPP=$BUILD/Build/Products/Debug-watchsimulator/BulletWatch.app
+for t in ProbePhone:iOS ProbeWatch:watchOS; do
+  xcodebuild -project apple/Probe/Probe.xcodeproj -scheme ${t%:*} -destination "generic/platform=${t#*:} Simulator" \
+    -derivedDataPath "$BUILD/probe" ARCHS=arm64 build-for-testing > "$BUILD/probe-${t%:*}.txt" 2>&1 || { echo "${t%:*} nicht gebaut"; problems "$BUILD/probe-${t%:*}.txt"; tail -15 "$BUILD/probe-${t%:*}.txt"; failed=1; }
+done
+
+newest() { xcrun simctl list devices available -j | node -e '
+  const all = JSON.parse(require("fs").readFileSync(0)).devices;
+  const [os, name] = process.argv.slice(1);
+  const keys = Object.keys(all).filter((k) => k.includes(os)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).reverse();
+  for (const k of keys) { const d = all[k].find((x) => x.name.startsWith(name)); if (d) { console.log(d.udid); break; } }' "$1" "$2"; }
+
+start() { # UDID: started in German
+  xcrun simctl boot "$1"; xcrun simctl bootstatus "$1" -b > /dev/null
+  xcrun simctl spawn "$1" defaults write -g AppleLanguages -array de-DE
+  xcrun simctl spawn "$1" defaults write -g AppleLocale -string de_DE
+  xcrun simctl shutdown "$1"; xcrun simctl boot "$1"; xcrun simctl bootstatus "$1" -b > /dev/null
+}
+
+probe() { # scheme, UDID, name
+  TEST_RUNNER_BILDER="$PICTURES" xcodebuild -project apple/Probe/Probe.xcodeproj -scheme "$1" -destination "id=$2" -derivedDataPath "$BUILD/probe" \
+    test-without-building > "$BUILD/$3.txt" 2>&1 || failed=1
+  grep -E "Test Case.*(passed|failed)|error:|\*\* " "$BUILD/$3.txt" | cut -c1-300
+}
+
+look() { curl -s "http://localhost:8790/bullet/api.php?action=look"; }
+
+if [[ " $WHAT " == *" ipad "* ]]; then
+  say iPad
+  PAD=$(newest iOS "iPad Pro 13-inch")
+  start "$PAD"; xcrun simctl install "$PAD" "$APP"
+  probe ProbePhone "$PAD" ipad
+  xcrun simctl shutdown "$PAD"
+fi
+if [[ " $WHAT " == *" iphone "* || " $WHAT " == *" uhr "* ]]; then
+  say iPhone
+  PHONE=$(newest iOS "iPhone Air"); WATCH=$(newest watchOS "Apple Watch Series 11 (42mm)")
+  xcrun simctl pair "$WATCH" "$PHONE"
+  xcrun simctl list pairs
+  start "$PHONE"; xcrun simctl install "$PHONE" "$APP"
+  probe ProbePhone "$PHONE" iphone
+fi
+if [[ " $WHAT " == *" uhr "* ]]; then
+  say Uhr
+  start "$WATCH"; xcrun simctl install "$WATCH" "$WATCHAPP"
+  probe ProbeWatch "$WATCH" uhr
+fi
+
+say Server
+tail -40 "$BUILD/server.txt"
+for f in "$PICTURES"/*.png; do sips -Z 1500 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null && rm "$f"; done
+ls -la "$PICTURES"
+for f in ipad iphone uhr; do [ -f "$BUILD/$f.txt" ] && cp "$BUILD/$f.txt" "$PICTURES/$f.txt"; done
+xcrun simctl shutdown all
+exit $failed
