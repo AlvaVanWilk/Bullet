@@ -132,6 +132,8 @@ final class PhoneProbe: Probe {
         XCUIDevice.shared.press(.home)
         let banner = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Brief ans Amt abgeben'")).firstMatch
         guard soon("the reminder comes", within: 200, in: board, { banner.exists }) else { return }
+        // (it still slides in)
+        pause(1)
         picture("14-erinnerung")
         if isPad {
             // (pulled down there; a long press does not open it)
@@ -142,7 +144,16 @@ final class PhoneProbe: Probe {
         }
         pause(1.5)
         picture("15-erinnerung-offen")
-        tap("erledigt", in: board)
+        if !tap("erledigt", in: board, within: 6, needed: false) {
+            // gone meanwhile: it lies among the notifications, pulled down from the top
+            board.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.002)).press(forDuration: 0.1, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8)))
+            pause(2)
+            picture("15-mitteilungen")
+            if banner.exists { banner.press(forDuration: 1.5) }
+            pause(1.5)
+            tap("erledigt", in: board)
+            XCUIDevice.shared.press(.home)
+        }
         soon("done from the reminder, the server knows") { isDone("Brief ans Amt abgeben") }
         open()
         pause(3)

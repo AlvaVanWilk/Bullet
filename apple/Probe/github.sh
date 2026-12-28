@@ -11,7 +11,7 @@ mkdir -p "$PICTURES"
 WHAT="${*:-ipad iphone uhr}"
 XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
 export DEVELOPER_DIR="$XCODE/Contents/Developer"
-xcodebuild -version | head -1
+xcodebuild -version | sed -n 1p
 failed=0
 
 say() { echo; echo "== $* ($(date +%H:%M:%S))"; }
