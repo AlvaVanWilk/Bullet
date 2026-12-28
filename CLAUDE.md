@@ -465,7 +465,7 @@ Bedienung und Einrichtung: `README.md`.
 ## Apps für iPhone, iPad und Apple Watch (`apple/`, Beschreibung in `apple/README.md`)
 
 - iPhone und iPad zeigen genau diese Seite in einem Rahmen (WKWebView), dazu Widgets („Heute“ zum
-  Abhaken, „Masterliste“), Erinnerungen an Deadlines vom Gerät selbst (pro Gerät gewählt, Einstellungen →
+  Abhaken, „Masterliste“; bei wenig Platz klappen Teile unter ihre Aufgabe, Dreieck mit Zahl), Erinnerungen an Deadlines vom Gerät selbst (pro Gerät gewählt, Einstellungen →
   Kalender, nur in der App zu sehen; „erledigt“ und „auf morgen“ in der Mitteilung), Siri („Neue Aufgabe in
   Bullet“, „Was steht heute in Bullet“). Die Uhr ist eine eigene kleine App: heute, Masterliste, Training
   (Sätze mit der Krone), auf dem Zifferblatt was offen ist. Gezeichnet wie das Journal: Papier, Handschrift
