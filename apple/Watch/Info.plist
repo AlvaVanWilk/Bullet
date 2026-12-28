@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BulletAdresse</key>
+	<string>$(BULLET_ADRESSE)</string>
+	<key>Gruppe</key>
+	<string>group.$(KENNUNG)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>patrick.ttf</string>
+		<string>kalam.ttf</string>
+		<string>gaegu.ttf</string>
+		<string>handlee.ttf</string>
+		<string>neucha.ttf</string>
+		<string>schoolbell.ttf</string>
+		<string>indie.ttf</string>
+		<string>shadows.ttf</string>
+		<string>annie.ttf</string>
+		<string>sueellen.ttf</string>
+		<string>covered.ttf</string>
+		<string>delicious.ttf</string>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>de</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>WKApplication</key>
+	<true/>
+	<key>WKCompanionAppBundleIdentifier</key>
+	<string>$(KENNUNG)</string>
+</dict>
+</plist>
