@@ -4,6 +4,12 @@
 import BulletCore
 import SwiftUI
 
+extension String {
+    /// The longest word Bullet itself writes may be broken where one would (else a narrow Watch
+    /// breaks it anywhere).
+    var breakable: String { replacingOccurrences(of: "Haushaltsaufgaben", with: "Haushalts\u{AD}aufgaben") }
+}
+
 struct LineView<Mark: View>: View {
     @Environment(\.inks) private var inks
     @Environment(\.hand) private var hand
@@ -52,7 +58,7 @@ struct LineView<Mark: View>: View {
                 Circle().fill(Color(Look.marker(of: c))).frame(width: size * 0.62, height: size * 0.62).accessibilityLabel(c.name)
             }
         case .household(let item, let clean, let note):
-            Text(item.task.text).font(hand(size)).foregroundStyle(inks.ink).lineLimit(lines)
+            Text(item.task.text.breakable).font(hand(size)).foregroundStyle(inks.ink).lineLimit(lines)
             if let note { Text(note).font(hand(size * 0.82)).foregroundStyle(clean ? inks.green : inks.faint).lineLimit(2) }
         case .chore(let item, let chore, let besides):
             Text(chore.name).font(hand(besides ? size : size * 0.95)).foregroundStyle(inks.ink).lineLimit(lines)
@@ -85,7 +91,7 @@ struct ListLineView: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: size * 0.35) {
             lead
-            (Text(line.task.text).foregroundStyle(category.map { inks.isColoured ? Color(Look.ink(of: $0)) : inks.ink } ?? inks.ink) + Text(who).foregroundStyle(inks.faint))
+            (Text(line.task.text.breakable).foregroundStyle(category.map { inks.isColoured ? Color(Look.ink(of: $0)) : inks.ink } ?? inks.ink) + Text(who).foregroundStyle(inks.faint))
                 .font(hand(size))
                 .opacity(line.task.pending == nil ? 1 : 0.55)
                 .lineLimit(lines)
