@@ -1,0 +1,11 @@
+// Name und Adresse der Apps. Das eigene Team steht in Eigenes.xcconfig (nicht im
+// Repository, siehe README.md):  DEVELOPMENT_TEAM = …
+
+KENNUNG = de.alva-van-wilk.bullet
+// (zwei Schrägstriche hintereinander wären hier ein Kommentar)
+BULLET_ADRESSE = https:/$()/alva-van-wilk.de/bullet/
+
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+
+#include? "Eigenes.xcconfig"

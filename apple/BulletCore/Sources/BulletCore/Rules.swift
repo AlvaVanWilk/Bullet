@@ -18,6 +18,8 @@ public struct DayItem: Identifiable, Equatable, Sendable {
     public var kind: Kind
     public var state: BoxState
     public var entry: Entry?
+    /// a part that was not written into the day itself: it stands there only with its task
+    public var isLoose = false
 }
 
 /// A task of a day and what stands under it, each with a box of its own.
@@ -125,16 +127,36 @@ extension Snapshot {
                 .filter { $0.doneDay == day || (day == today && $0.doneAt == nil) }
                 .stableSorted(byCreated)
                 .map { t in
-                    DayItem(id: "s-\(t.id)", task: t, kind: .entry, state: t.doneAt != nil ? .done : t.pending != nil ? .pending : .open)
+                    DayItem(id: "s-\(t.id)", task: t, kind: .entry, state: t.doneDay == day ? .done : t.pending != nil ? .pending : .open, isLoose: true)
                 }
             // both in the order they were written down
             return DayRow(item: item, subs: (placed + loose).stableSorted { byCreated($0.task, $1.task) })
         }
     }
 
-    /// Everything that stood open in the day is done (and something was): "geschafft".
-    public static func allDone(_ items: [DayItem]) -> Bool {
-        items.contains { $0.state == .done } && !items.contains { $0.state == .open }
+    /// Whether everything that stood open in a day is done (and something was): "geschafft".
+    /// While a final spurt still has something to do, what was ticked in it does not finish the
+    /// day by itself. A household with nothing in its plan keeps nothing open.
+    public func dayFinished(_ rows: [DayRow]) -> Bool {
+        let idle: (DayItem) -> Bool = { i in
+            guard i.task.isHousehold, i.state == .open, let entry = i.entry else { return false }
+            return self.choreDay(entry.day)?.items.isEmpty ?? true
+        }
+        // (a part without an entry of its own came into the day with its task)
+        let boxes = rows.filter { !idle($0.item) }.flatMap { r in
+            [(r.item.state, r.item.entry)] + r.subs.map { ($0.state, $0.isLoose ? r.item.entry : $0.entry) }
+        }
+        let done = boxes.filter { $0.0 == .done }
+        if done.isEmpty || boxes.contains(where: { $0.0 == .open }) { return false }
+        return done.contains { $0.1?.retro != true } || !rushProjects.contains { !rushQueue($0.id).queue.isEmpty }
+    }
+
+    /// Whom things were given to before, the latest first (to pick again).
+    public var pendingNames: [String] {
+        let waiting = tasks.compactMap { t in t.deleted ? nil : t.pending }.stableSorted { $0.since > $1.since }
+        var seen = Set<String>()
+        return (settings.waitedOn + waiting.map { $0.who.trimmingCharacters(in: .whitespacesAndNewlines) })
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 
     /// Whether the task stands open in today's page (a deadline pushed to tomorrow does not).

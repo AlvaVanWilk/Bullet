@@ -141,12 +141,13 @@ public final class Store {
         all.contains { $0.type == "entry" && !$0.deleted && $0.fields.string("taskId") == taskId && $0.fields.string("day") == day }
     }
 
-    private func putEntry(_ taskId: String, _ day: DayKey, retro: Bool) {
+    private func putEntry(_ taskId: String, _ day: DayKey, retro: Bool, rush: String? = nil) {
         var fields: [(String, JSON)] = [
             ("id", .string(Ids.entry(taskId, day))), ("type", .string("entry")), ("updatedAt", JSON(0)),
             ("taskId", .string(taskId)), ("day", .string(day)), ("createdAt", JSON(now())),
         ]
         if retro { fields.append(("retro", .bool(true))) }
+        if let rush { fields.append(("rush", .string(rush))) }
         _ = create(fields)
     }
 
@@ -179,7 +180,11 @@ public final class Store {
     /// there, it leaves the day again.
     public func done(_ taskId: String, on day: DayKey) {
         guard let r = live(taskId, "task"), r.fields.number("doneAt") == nil else { return }
-        if !stands(taskId, in: day) { putEntry(taskId, day, retro: true) }
+        if !stands(taskId, in: day) {
+            // ticked in a final spurt: in the day such ones are folded into one line
+            let project = live(r.fields.string("projectId"), "project").map(Project.init)
+            putEntry(taskId, day, retro: true, rush: project?.rush == nil ? nil : project?.id)
+        }
         toggleDone(taskId, on: day)
     }
 
@@ -293,8 +298,10 @@ public final class Store {
         let stored = live(id, "choreday")
         let cd = stored.map(ChoreDay.init)
         let skipped = cd?.skipped ?? []
+        let view = snap.choreDay(day)
+        // (what was done besides is not planned once more)
         let items = Chores.plan(snap.chores, day, budget: Chores.budget(snap.settings, day, cd),
-                                keep: (snap.choreDay(day)?.items ?? []).filter(\.done), skipped: skipped)
+                                keep: (view?.items ?? []).filter(\.done), skipped: skipped + (view?.extra ?? []).map(\.choreId))
         let due = Chores.due(snap.chores, day).filter { !skipped.contains($0.id) }.count
         let base = stored ?? Record(Fields([
             ("id", .string(id)), ("type", .string("choreday")), ("updatedAt", JSON(0)), ("day", .string(day)),

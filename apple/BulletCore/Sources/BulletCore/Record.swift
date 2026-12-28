@@ -114,6 +114,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
     public var createdAt: Double
     /// written in afterwards as done: unticked, it leaves the day again
     public var retro: Bool
+    /// ticked in the final spurt of this project
+    public var rush: String?
     public var deleted: Bool
 
     init(_ r: Record) {
@@ -122,6 +124,7 @@ public struct Entry: Identifiable, Equatable, Sendable {
         day = r.fields.string("day") ?? ""
         createdAt = r.fields.number("createdAt") ?? 0
         retro = r.fields.bool("retro")
+        rush = r.fields.string("rush")
         deleted = r.deleted
     }
 }
@@ -378,6 +381,8 @@ public struct Settings: Equatable, Sendable {
     public var calendars: [String: String] = [:]
     /// the calendar the page writes the deadlines into
     public var bulletCalendarId: String?
+    /// whom something waited on, the last one first (remembered by the page)
+    public var waitedOn: [String] = []
 
     public init() {}
 
@@ -392,5 +397,6 @@ public struct Settings: Equatable, Sendable {
         choreMinutes = f["choreMinutes"]?.array?.compactMap(\.number) ?? choreMinutes
         for (id, role) in f["calendars"]?.fields?.all.map({ ($0.key, $0.value) }) ?? [] { calendars[id] = role.string }
         bulletCalendarId = f.string("bulletCalendarId")
+        waitedOn = f["waitedOn"]?.array?.compactMap(\.string) ?? []
     }
 }
