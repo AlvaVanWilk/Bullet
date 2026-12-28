@@ -15,13 +15,20 @@ BAU=apple/build
 KENNUNG=$(sed -n 's/^KENNUNG = //p' apple/Bullet.xcconfig)
 ADRESSE=http://localhost:8790/bullet/
 
+# (die Kennung des neuesten Simulators mit diesem Namen)
 geraet() {
   case "$1" in
-    ipad) echo 4BB925AC-366F-4A8F-A942-BCCC2EF9F1E9 ;;
-    iphone) echo 1D3B355D-A49B-4C7E-991A-9845C5DE7175 ;;
-    uhr) echo 7F7326C2-DE95-401B-9D74-485B2D331E66 ;;
+    ipad) NAME="iPad Pro 13-inch" ;;
+    iphone) NAME="iPhone Air" ;;
+    uhr) NAME="Apple Watch Series" ;;
     *) echo "Welches Gerät? ipad, iphone oder uhr" >&2; exit 1 ;;
   esac
+  xcrun simctl list devices available -j | node -e '
+    const all = JSON.parse(require("fs").readFileSync(0)).devices;
+    const number = (k) => k.replace(/^.*?(\d+)-(\d+).*$/, "$1.$2");
+    const found = Object.keys(all).sort((a, b) => number(b) - number(a)).flatMap((k) => all[k]).find((d) => d.name.startsWith(process.argv[1]));
+    if (!found) { console.error(`Kein Simulator „${process.argv[1]}“ da`); process.exit(1); }
+    console.log(found.udid);' "$NAME"
 }
 
 case "$1" in
