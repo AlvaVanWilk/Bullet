@@ -155,6 +155,8 @@ export interface Entry extends Base {
   createdAt: number;
   /** Written in afterwards, done (the post-it's "erledigt"): unticked, it leaves the day again. */
   retro?: boolean;
+  /** Ticked in the final spurt of this project: in the day such ones are folded into one line. */
+  rush?: string;
 }
 
 export interface Special extends Base {
@@ -232,6 +234,8 @@ export interface Settings extends Base {
   followUpsAdopted: boolean;
   /** Decoration: milestones give stamps, stickers and doodles to stick on the page. */
   deco: boolean;
+  /** Whom something waited on ("wartet auf …"), the last one first: offered again. */
+  waitedOn?: string[];
   /** Body weight for the levels of the training (none: about the average). */
   bodyWeight?: number | null;
   /** Minutes for the household on each weekday, Monday first. */
@@ -366,8 +370,8 @@ export interface Thread extends Base {
 
 /**
  * Looking back on a week (on its Sunday, or later): the question of the week and what was
- * answered, a free note, and what should come first in the next week (`focus`, tasks).
- * One per week (its id from its Monday).
+ * answered, and a free note. One per week (its id from its Monday). (`focus`, what should come
+ * first in the next week, is from before: no longer asked or shown.)
  */
 export interface Review extends Base {
   type: 'review';

@@ -143,13 +143,16 @@
   pointer-events: none;
 }
 .handbox-title {
+  min-width: 0;
   padding: 0 8px;
   background: var(--paper);
   font-size: 22px;
   line-height: 28px;
   border-radius: 6px;
 }
-.handbox-head > button { pointer-events: auto; }
+.handbox-head > button { flex: none; pointer-events: auto; }
+/* a long name stays on its line: right below it the first row begins */
+.box-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .handbox-body { position: relative; }
 
 .scribble { display: block; overflow: visible; }

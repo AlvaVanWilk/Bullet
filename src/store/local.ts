@@ -12,6 +12,8 @@ export interface DeviceState {
   todayNoteClosed?: string | null;
   /** The day the one suggestion of the note "für heute" was taken (no next one that day). */
   todayIdeaTaken?: string | null;
+  /** The Monday it was asked about a task in the beach chair, and answered (no next one that day). */
+  restedAsked?: string | null;
   /** the special (a gift's id) whose arrival was already played here */
   specialIntro?: string | null;
   /** the special (a gift's id) put to rest here for now (normal paper) */
@@ -59,3 +61,20 @@ export function writeLocal(name: string, value: unknown): void {
     /* ignore */
   }
 }
+
+// --- begun, not entered yet: the lines one writes on (see ui/fields.tsx) ---------------
+
+type Drafts = Record<string, string>;
+
+export const readDraft = (line: string): string => readLocal<Drafts>('drafts', {})[line] ?? '';
+
+export function writeDraft(line: string, text: string): void {
+  const drafts = readLocal<Drafts>('drafts', {});
+  if ((drafts[line] ?? '') === text) return;
+  if (text) drafts[line] = text;
+  else delete drafts[line];
+  writeLocal('drafts', drafts);
+}
+
+/** Someone else signs in here (or no one does any more): what was begun goes with the rest. */
+export const forgetDrafts = (): void => writeLocal('drafts', {});

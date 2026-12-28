@@ -49,7 +49,9 @@ export function DrawPad(props: { project: Project; onDone: (drawing: string[]) =
   const [live, setLive] = useState<Point[] | null>(null);
   const ref = useRef<SVGSVGElement>(null);
   const used = strokes.join('').length;
-  const full = used > MAX_DRAWING;
+  // the last stroke found no room any more
+  const [full, setFull] = useState(false);
+  const keep = (next: string[]) => { setStrokes(next); setFull(false); };
 
   const at = (e: PointerEvent): Point => {
     const r = ref.current!.getBoundingClientRect();
@@ -59,6 +61,7 @@ export function DrawPad(props: { project: Project; onDone: (drawing: string[]) =
     if (!live) return;
     const d = strokePath(simplify(live, 0.12));
     if (used + d.length <= MAX_DRAWING) setStrokes([...strokes, d]);
+    else setFull(true);
     setLive(null);
   };
   const preview: Project = { ...props.project, icon: OWN, drawing: live ? [...strokes, strokePath(live)] : strokes };
@@ -92,8 +95,8 @@ export function DrawPad(props: { project: Project; onDone: (drawing: string[]) =
           <ProjectIcon project={preview} />
           <ProjectIcon project={preview} size={56} class="big" />
         </div>
-        <button type="button" class="note-btn" disabled={!strokes.length} onClick={() => setStrokes(strokes.slice(0, -1))}>↶ zurück</button>
-        <button type="button" class="note-btn" disabled={!strokes.length} onClick={() => setStrokes([])}>leeren</button>
+        <button type="button" class="note-btn" disabled={!strokes.length} onClick={() => keep(strokes.slice(0, -1))}>↶ zurück</button>
+        <button type="button" class="note-btn" disabled={!strokes.length} onClick={() => keep([])}>leeren</button>
         {full && <p class="set-note">Das Bild ist voll.</p>}
       </div>
       <div class="note-actions drawpad-actions">

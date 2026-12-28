@@ -14,17 +14,18 @@ import {
 } from '../lib/logic';
 import type { CalEvent, Special, Task, TaskLink } from '../lib/model';
 import { store } from '../store/store';
-import { ui, useStore, useToday, useUi, type PostItTarget } from './state';
+import { ui, useEsc, useStore, useToday, useUi, type PostItTarget } from './state';
 import { sinceLabel } from './Waiting';
-import { forgetPhotosOf } from '../photos';
+import { deleteTask } from '../photos';
+import { atOnce, beforeHiding, DatePick, TextArea, useField, useFocusFirst, useLine } from './fields';
 import { Hourglass } from './ink';
 import { CategorySymbol, SYMBOLS } from './ProjectIcon';
 import { FollowSection } from './Follow';
-import { SubtaskSection } from './Subtasks';
+import { isPart, SubtaskSection } from './Subtasks';
 import { PaySection } from './Pay';
 import { PhotoStrip } from './Photos';
 import { AreaNote, AreaSelect, ProjectCard, ProjectEditNote, ProjectSelect } from './Projects';
-import { movePick, SuggestList } from './Suggest';
+import { NoteLine } from './Suggest';
 import { ChoreMinutesNote, ChoreNote, ChoresTodayNote } from './Household';
 import { ThoughtNote, ThreadNote } from './Ideas';
 import { longDay, ShareButton } from './Share';
@@ -35,16 +36,30 @@ import { ExerciseNote, LiftNote, SetsNote } from './Training';
 const WIDTH = 312;
 
 export function PostItLayer() {
-  const state = useUi();
-  const target = state.postIt;
+  useStore();
+  const target = useUi().postIt;
   const today = useToday();
-  if (!target) return null;
+  // a finger (or the mouse) went down beside the note, since it is there
+  const beside = useRef(false);
+  useLayoutEffect(() => { beside.current = false; }, [target]);
   const close = () => ui.set({ postIt: null });
+  // Esc leaves a field of the note first (what was written stays), a second one closes it
+  useEsc(close, !!target);
+  if (!target) return null;
+  // what it is about was deleted meanwhile (on another device)
+  if ('id' in target && target.id && !live(target.id)) {
+    queueMicrotask(close);
+    return null;
+  }
   return (
     // closes on letting go beside the note, while it still lies over the page: the tap never reaches
-    // what is underneath (a box would be ticked, a row opened)
-    <div class="postit-layer" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <EscCloses close={close} />
+    // what is underneath (a box would be ticked, a row opened). Only by a tap that also began here:
+    // the one that opened the note may end on this layer, and so may one that marks text in a field.
+    <div
+      class="postit-layer"
+      onPointerDown={(e) => { beside.current = e.target === e.currentTarget; }}
+      onClick={(e) => { if (e.target === e.currentTarget && beside.current) close(); }}
+    >
       <Placed
         key={`${target.kind}-${target.kind === 'event' ? target.event.id : target.kind === 'choreMinutes' ? target.weekday : target.kind === 'chore' ? `${target.id}-${target.part ?? ''}` : target.kind === 'day' ? target.day : target.id}`}
         target={target}
@@ -72,6 +87,11 @@ export function PostItLayer() {
   );
 }
 
+function live(id: string): boolean {
+  const r = store.records.get(id);
+  return !!r && !r.deleted;
+}
+
 /**
  * Carried on from day to day many times: the post-it asks, quietly, whether it should be smaller,
  * given away or let go (as one does in a paper journal when migrating). "passt so" puts it off.
@@ -82,43 +102,27 @@ function CarryHint(props: { task: Task; today: DayKey; close: () => void }) {
   const t = props.task;
   const carried = carriedCount(t, entriesByTask(snap.entries).get(t.id), props.today);
   if (!carryHintDue(t, carried) || store.giftLocked(t.id)) return null;
-  const note = (e: Event) => (e.currentTarget as HTMLElement).closest('.note');
+  // opens another part of the note, ready to write in (within the tap: so the iPad shows its keyboard)
+  const go = (e: Event, opener: string, part: string) => {
+    const note = (e.currentTarget as HTMLElement).closest('.note')!;
+    if (!note.querySelector(part)) note.querySelector<HTMLButtonElement>(opener)?.click();
+    const field = note.querySelector<HTMLElement>(`${part} input`);
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
   return (
     <div class="carry-hint" role="note">
       <p>{carried}× mitgenommen. Vielleicht kleiner machen, abgeben – oder ist sie gar nicht mehr nötig?</p>
       <div class="chips">
-        <button
-          type="button"
-          class="chip"
-          onClick={(e) => {
-            // the line for parts, opened and ready to write in
-            const n = note(e);
-            const open = [...(n?.querySelectorAll<HTMLButtonElement>('.pay-open') ?? [])].find((b) => b.textContent?.includes('Unteraufgabe'));
-            open?.click();
-            setTimeout(() => {
-              const input = n?.querySelector<HTMLInputElement>('.sub-section .prep-new');
-              input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-              input?.focus();
-            }, 30);
-          }}
-        >in Teile zerlegen</button>
-        <button
-          type="button"
-          class="chip"
-          onClick={(e) => {
-            const n = note(e);
-            const ask = n?.querySelector<HTMLButtonElement>('.note-pending .note-bang');
-            ask?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-            if (ask?.getAttribute('aria-expanded') !== 'true') ask?.click();
-          }}
-        >abgeben</button>
+        {/* (a part has no parts of its own) */}
+        {!isPart(t) && <button type="button" class="chip" onClick={(e) => go(e, '.sub-open', '.sub-section')}>in Teile zerlegen</button>}
+        <button type="button" class="chip" onClick={(e) => go(e, '.note-pending .note-bang', '.who-picker')}>abgeben</button>
         <button
           type="button"
           class={`chip ${sure ? 'sure danger' : ''}`}
           onClick={() => {
             if (!sure) { setSure(true); return; }
-            void forgetPhotosOf(t.id);
-            store.deleteTask(t.id);
+            deleteTask(t.id);
             props.close();
           }}
         >{sure ? 'wirklich streichen?' : 'nicht mehr nötig'}</button>
@@ -143,24 +147,6 @@ function DayNote(props: { day: string; close: () => void }) {
       </div>
     </div>
   );
-}
-
-/** Esc leaves a field of the note first (what was written stays), a second Esc closes the note. */
-function EscCloses(props: { close: () => void }) {
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const el = document.activeElement as HTMLElement | null;
-      if (el && el.closest('.postit') && /^(TEXTAREA|INPUT|SELECT)$/.test(el.tagName)) {
-        el.blur();
-        return;
-      }
-      props.close();
-    };
-    addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
-  }, []);
-  return null;
 }
 
 /** Puts the note beside the tapped thing, inside the window. A variant looks different (the card of a project). */
@@ -190,10 +176,12 @@ function Placed(props: { target: PostItTarget; variant?: string; children: preac
       setPos({ left, top: Math.max(14, top) });
     };
     place();
-    // A note that grows (more tasks to prepare) moves up rather than out of the window.
+    // A note that grows (more tasks to prepare) moves up rather than out of the window; a
+    // window turned or made smaller keeps it inside.
     const watch = new ResizeObserver(place);
     watch.observe(el);
-    return () => watch.disconnect();
+    addEventListener('resize', place);
+    return () => { watch.disconnect(); removeEventListener('resize', place); };
   }, []);
   return (
     <div
@@ -212,43 +200,15 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
   const snap = useStore();
   const today = useToday();
   const task = store.task(props.target.id);
-  const [text, setText] = useState(task?.text ?? '');
-  const [note, setNote] = useState(task?.note ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [askDay, setAskDay] = useState(false);
-  const latest = useRef({ text, note });
-  latest.current = { text, note };
-  // what text and note said when they were last taken from the task or saved: only what was
-  // changed here since is written back (an edit from another device meanwhile is not undone)
-  const base = useRef({ text: task?.text ?? '', note: task?.note ?? '' });
-  const flush = () => {
-    saveTask(props.target.id, latest.current.text, latest.current.note, base.current);
-    const t = store.task(props.target.id);
-    if (t) base.current = { text: t.text, note: t.note ?? '' };
-  };
-  // Saving happens when the note goes away, by "speichern" or by tapping beside it; also when a
-  // field is left and when the app goes into the background (iOS may close it there).
-  useEffect(() => {
-    const hidden = () => { if (document.visibilityState === 'hidden') flush(); };
-    document.addEventListener('visibilitychange', hidden);
-    return () => {
-      document.removeEventListener('visibilitychange', hidden);
-      flush();
-    };
-  }, []);
-  // changed elsewhere while open, and not touched here: show the new words
-  useEffect(() => {
-    if (!task) return;
-    if (task.text !== base.current.text && latest.current.text === base.current.text) {
-      base.current = { ...base.current, text: task.text };
-      setText(task.text);
-    }
-    const n = task.note ?? '';
-    if (n !== base.current.note && latest.current.note === base.current.note) {
-      base.current = { ...base.current, note: n };
-      setNote(n);
-    }
-  }, [task?.text, task?.note]);
+  const [moveDay, setMoveDay] = useState(false);
+  const write = (patch: Partial<Task>) => store.updateTask(props.target.id, patch);
+  // Saving happens when the note goes away, by "speichern" or by tapping beside it, and when a field is left.
+  const text = useField(task?.text ?? '', (t) => (t.trim() ? write({ text: t }) : false));
+  const note = useField(task?.note ?? '', (t) => write({ note: t.trim() }));
+  // (Safari sets today as soon as the empty field is opened: the deadline counts when it is left)
+  const deadline = useField(task?.deadline ?? '', (day) => write({ deadline: day || null }));
   if (!task) return null;
   const cats = liveCategories(snap);
   const cat = cats.find((c) => c.id === task.categoryId);
@@ -269,21 +229,7 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
 
   return (
     <div class="note">
-      <textarea
-        maxLength={6000}
-        class="note-text"
-        value={text}
-        rows={2}
-        onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
-        onBlur={flush}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            (e.target as HTMLTextAreaElement).blur();
-          }
-        }}
-        aria-label="Aufgabe"
-      />
+      <TextArea class="note-text" rows={2} maxLength={6000} enterEnds {...text.on} aria-label="Aufgabe" />
       {task.parentId && store.task(task.parentId) && (
         <div class="note-for">
           Teil von: {store.task(task.parentId)!.text}
@@ -297,23 +243,7 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
         </div>
       )}
 
-      <textarea
-        maxLength={6000}
-        class="note-memo"
-        value={note}
-        onBlur={flush}
-        rows={Math.min(6, Math.max(2, note.split('\n').length + 1))}
-        placeholder="Notiz …"
-        onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)}
-        // Enter ends the note, Shift+Enter starts a new line
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            (e.target as HTMLTextAreaElement).blur();
-          }
-        }}
-        aria-label="Notiz"
-      />
+      <TextArea class="note-memo" rows={2} maxLength={6000} enterEnds {...note.on} placeholder="Notiz …" aria-label="Notiz" />
 
       <CarryHint task={task} today={today} close={props.close} />
 
@@ -327,19 +257,6 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
           <span class="bang">!</span> {task.important ? 'wichtig' : 'als wichtig markieren'}
         </button>
       </div>
-      {deferrable && (
-        <div class="note-row">
-          <button
-            type="button"
-            class={`note-bang note-defer ${deferred ? 'on' : ''}`}
-            aria-pressed={deferred}
-            onClick={() => store.setDeferred(task.id, !deferred, today)}
-          >
-            <span class="defer-mark">&gt;</span> {deferred ? 'auf morgen geschoben' : 'auf morgen schieben'}
-          </button>
-        </div>
-      )}
-
       {task.doneAt == null && !task.smart && (
         <div class="note-row note-today">
           {openToday ? (
@@ -360,23 +277,28 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
           </button>}
         </div>
       )}
-      {task.parked && <p class="note-hint park-hint">Macht gerade Pause im Strandkorb.{task.deadline ? ' Ihre Deadline gilt trotzdem.' : ''}</p>}
+      {task.parked && <p class="note-hint park-hint">Macht gerade Pause im Strandkorb.{task.deadline ? ' Die Deadline gilt weiter.' : ''}</p>}
       {task.doneAt == null && <PendingRow task={task} today={today} />}
 
       <label class="note-row note-date">
         <span class="note-label">Deadline</span>
-        <input
-          type="date"
-          value={task.deadline ?? ''}
-          onChange={(e) => {
-            const v = (e.target as HTMLInputElement).value;
-            store.updateTask(task.id, { deadline: v || null });
-          }}
-        />
-        {task.deadline && (
-          <button type="button" class="note-clear" onClick={() => store.updateTask(task.id, { deadline: null })} aria-label="Deadline entfernen">×</button>
+        <input type="date" {...deadline.on} />
+        {deadline.text && (
+          <button type="button" class="note-clear" onClick={() => { deadline.set(''); deadline.flush(); }} aria-label="Deadline entfernen">×</button>
         )}
       </label>
+      {deferrable && (
+        <div class="note-row">
+          <button
+            type="button"
+            class={`note-bang note-defer ${deferred ? 'on' : ''}`}
+            aria-pressed={deferred}
+            onClick={() => store.setDeferred(task.id, !deferred, today)}
+          >
+            <span class="defer-mark">&gt;</span> {deferred ? 'auf morgen geschoben' : 'auf morgen schieben'}
+          </button>
+        </div>
+      )}
 
       {/* category, project and area: each a menu of those there are */}
       <div class="note-selects">
@@ -404,6 +326,16 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
         <FollowSection task={task} />
       </div>
 
+      {/* done, but really on another day */}
+      {task.doneAt != null && task.doneDay && !task.smart && (
+        <div class="note-row note-done-day">
+          <span class="note-bang">✓ erledigt {task.doneDay === today ? 'heute' : `am ${shortDate(task.doneDay)}`}</span>
+          <button type="button" class="link quiet" aria-expanded={moveDay} onClick={() => setMoveDay(!moveDay)}>anderer Tag …</button>
+        </div>
+      )}
+      {moveDay && task.doneDay && (
+        <DonePicker today={today} current={task.doneDay} onPick={(day) => { store.changeDoneDay(task.id, day); props.close(); }} />
+      )}
       {askDay && <DonePicker today={today} onPick={finish} />}
       {props.target.entryId && props.target.day === today && task.doneAt == null && (
         <button
@@ -432,46 +364,29 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
           class={`note-btn danger ${confirmDelete ? 'sure' : ''}`}
           onClick={() => {
             if (!confirmDelete) { setConfirmDelete(true); return; }
-            void forgetPhotosOf(task.id);
-            store.deleteTask(task.id);
+            deleteTask(task.id);
             props.close();
           }}
         >{confirmDelete ? 'wirklich löschen?' : 'löschen'}</button>}
-        <button
-          type="button"
-          class="note-btn icon-btn share-open"
-          aria-label="teilen"
-          title="teilen"
-          onClick={() => { props.close(); ui.set({ share: { kind: 'task', id: task.id } }); }}
-        >
-          <ShareIcon />
-        </button>
-        {!task.smart && (
-          <button
-            type="button"
-            class="note-btn icon-btn pick-open"
-            aria-label="mehrere auswählen, mit dieser"
-            title="mehrere auswählen (mit dieser): löschen, verschieben …"
-            onClick={() => { props.close(); startPicking(task.id); }}
-          >
-            <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
-              <rect x="3" y="4" width="15" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2.4" />
-              <path d="M6.5 10.5 L9 13 L14 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </button>
-        )}
+        <span class="note-tools">
+          <ShareButton what={{ kind: 'task', id: task.id }} close={props.close} />
+          {!task.smart && (
+            <button
+              type="button"
+              class="note-btn icon-btn"
+              aria-label="mehrere auswählen, mit dieser"
+              title="mehrere auswählen (mit dieser): löschen, verschieben …"
+              onClick={() => { props.close(); startPicking(task.id); }}
+            >
+              <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
+                <rect x="3" y="4" width="15" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2.4" />
+                <path d="M6.5 10.5 L9 13 L14 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          )}
+        </span>
       </div>
     </div>
-  );
-}
-
-/** The usual sign for sharing, drawn by hand: a box with an arrow going up out of it. */
-export function ShareIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M8.2 9.6H6.4c-.9 0-1.4.5-1.4 1.4v8.1c0 .9.5 1.4 1.4 1.4h11.2c.9 0 1.4-.5 1.4-1.4V11c0-.9-.5-1.4-1.4-1.4h-1.8" />
-      <path d="M12 3.4v11.3M8.6 6.6 12 3.3l3.4 3.3" />
-    </svg>
   );
 }
 
@@ -484,7 +399,8 @@ function PendingRow(props: { task: Task; today: DayKey }) {
   const snap = useStore();
   const t = props.task;
   const [asking, setAsking] = useState(false);
-  const [who, setWho] = useState('');
+  // as everywhere on the post-its, a name written counts when the note goes away
+  const name = useLine(`who|${t.id}`, (who) => store.setPending([t.id], who));
   if (t.pending) {
     return (
       <div class="note-row note-pending on">
@@ -494,19 +410,23 @@ function PendingRow(props: { task: Task; today: DayKey }) {
       </div>
     );
   }
-  const set = (name: string) => {
-    if (!name.trim()) return;
-    store.setPending([t.id], name);
-    setAsking(false);
-    setWho('');
+  const pick = (who: string) => {
+    name.set(who);
+    if (name.submit()) setAsking(false);
   };
+  const open = asking || !!name.text;
   return (
     <div class="note-row note-pending">
-      <button type="button" class="note-bang" aria-expanded={asking} onClick={() => setAsking(!asking)}>
+      <button
+        type="button"
+        class="note-bang"
+        aria-expanded={open}
+        onClick={() => atOnce(() => { name.set(''); setAsking(!open); })}
+      >
         <Hourglass /> wartet auf …
       </button>
-      {asking && (
-        <WhoPicker names={pendingNames(snap)} who={who} setWho={setWho} onPick={set} />
+      {open && (
+        <WhoPicker names={pendingNames(snap)} who={name.text} setWho={name.set} onPick={pick} autoFocus />
       )}
     </div>
   );
@@ -515,10 +435,13 @@ function PendingRow(props: { task: Task; today: DayKey }) {
 /** Whom (or what) a task waits for: one given something before, or a new name. */
 export function WhoPicker(props: {
   names: string[]; who: string; setWho: (v: string) => void; onPick: (name: string) => void; first?: string; selected?: string;
+  /** opened on purpose: with no names to tap, the keyboard comes right away */
+  autoFocus?: boolean;
 }) {
   const names = props.first && !props.names.some((n) => n.toLowerCase() === props.first!.toLowerCase())
     ? [props.first, ...props.names]
     : props.names;
+  const input = useFocusFirst<HTMLInputElement>(!!props.autoFocus && !names.length);
   return (
     <div class="who-picker">
       {names.length > 0 && (
@@ -534,13 +457,15 @@ export function WhoPicker(props: {
         </div>
       )}
       <input
+        ref={input}
         class="who-input"
         value={props.who}
         placeholder="auf wen oder was? (z. B. Antwort von Lena)"
         enterKeyHint="done"
-        onInput={(e) => props.setWho((e.target as HTMLInputElement).value)}
+        onInput={(e) => props.setWho(e.currentTarget.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') props.onPick(props.who);
+          if (e.key === 'Enter' && !e.isComposing) props.onPick(props.who);
+          // (and leaves the field, see useEsc)
           if (e.key === 'Escape') props.setWho('');
         }}
       />
@@ -549,7 +474,7 @@ export function WhoPicker(props: {
 }
 
 /** On which day a task was done that stands in no day (today, the six days before, or earlier). */
-function DonePicker(props: { today: DayKey; onPick: (day: DayKey) => void }) {
+function DonePicker(props: { today: DayKey; /** the day it says now */ current?: DayKey; onPick: (day: DayKey) => void }) {
   const days = [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(props.today, -n));
   const label = (day: DayKey, i: number) => (i === 0 ? 'heute' : i === 1 ? 'gestern' : `${shortWeekday(day)} ${parseDay(day).getDate()}.`);
   return (
@@ -557,33 +482,19 @@ function DonePicker(props: { today: DayKey; onPick: (day: DayKey) => void }) {
       <span class="note-label">Wann erledigt?</span>
       <div class="note-when-days">
         {days.map((day, i) => (
-          <button key={day} type="button" class="chip" onClick={() => props.onPick(day)}>{label(day, i)}</button>
+          <button key={day} type="button" class={`chip ${day === props.current ? 'on' : ''}`} onClick={() => props.onPick(day)}>{label(day, i)}</button>
         ))}
       </div>
-      <label class="note-when-older">
-        <span>früher:</span>
-        <input
-          type="date"
-          max={addDays(props.today, -7)}
-          onChange={(e) => {
-            const v = (e.target as HTMLInputElement).value;
-            if (v && compareDays(v, props.today) <= 0) props.onPick(v);
-          }}
-        />
-      </label>
+      <DatePick
+        class="note-when-older"
+        label="früher:"
+        name="früher erledigt, am"
+        max={props.today}
+        value={props.current && compareDays(props.current, addDays(props.today, -7)) <= 0 ? props.current : null}
+        onPick={props.onPick}
+      />
     </div>
   );
-}
-
-function saveTask(id: string, text: string, note: string, base: { text: string; note: string }) {
-  const t = store.task(id);
-  if (!t) return;
-  const patch: { text?: string; note?: string } = {};
-  const clean = text.trim();
-  if (clean && text !== base.text && clean !== t.text) patch.text = clean;
-  const memo = note.trim();
-  if (note !== base.note && memo !== (t.note ?? '')) patch.note = memo;
-  if (Object.keys(patch).length) store.updateTask(id, patch);
 }
 
 /** An appointment from Google: it can be hidden here, the event itself stays. */
@@ -633,21 +544,7 @@ function shortDate(day: DayKey): string {
 function PrepList(props: { link: TaskLink }) {
   const snap = useStore();
   const today = useToday();
-  const [text, setText] = useState('');
-  const [pick, setPick] = useState(-1);
-  const latest = useRef(text);
-  latest.current = text;
-  const add = (value: string) => store.addTask(value, null, { deadline: props.link.day, link: props.link });
-  // As everywhere on the post-its, what was written counts when the note goes away.
-  useEffect(() => () => { add(latest.current); }, []);
   const rows = prepRows(snap, props.link.key);
-  const found = prepSuggestions(snap, props.link.key, text, Date.now());
-  const done = () => { setText(''); setPick(-1); };
-  const take = (t: Task) => { store.linkTask(t.id, props.link); done(); };
-  const submit = () => {
-    if (pick >= 0 && found[pick]) take(found[pick]);
-    else if (add(text)) done();
-  };
   // Once the day is over there is nothing left to prepare (a new task would be overdue at once).
   const over = compareDays(props.link.day, today) < 0;
   if (over && !rows.length) return null;
@@ -671,31 +568,14 @@ function PrepList(props: { link: TaskLink }) {
         </ul>
       )}
       {!over && (
-        <input
-          class="prep-new"
-          value={text}
+        <NoteLine
+          line={`prep|${props.link.key}`}
           placeholder={rows.length ? 'noch etwas …' : 'Was ist vorher zu tun?'}
-          enterKeyHint="enter"
-          autoComplete="off"
-          onInput={(e) => { setText((e.target as HTMLInputElement).value); setPick(-1); }}
-          onKeyDown={(e) => {
-            if (movePick(e, found.length, setPick)) return;
-            if (e.key === 'Escape') { done(); (e.currentTarget as HTMLInputElement).blur(); return; }
-            if (e.key !== 'Enter' || e.isComposing) return;
-            e.preventDefault();
-            submit();
-          }}
-          aria-label="Aufgabe zum Vorbereiten"
-        />
-      )}
-      {!over && (
-        <SuggestList
-          text={text}
-          found={found}
-          pick={pick}
-          head="schon da – antippen zum Dazunehmen:"
-          onNew={() => { if (add(text)) done(); }}
-          onTake={take}
+          label="Aufgabe zum Vorbereiten"
+          head="in der Liste – antippen zum Dazunehmen:"
+          find={(text) => prepSuggestions(snap, props.link.key, text, Date.now())}
+          onAdd={(text) => store.addTask(text, null, { deadline: props.link.day, link: props.link })}
+          onTake={(t) => store.linkTask(t.id, props.link)}
         />
       )}
     </div>
@@ -705,28 +585,15 @@ function PrepList(props: { link: TaskLink }) {
 function CategoryNote(props: { id: string; close: () => void }) {
   useStore();
   const cat = store.category(props.id);
-  const [name, setName] = useState(cat?.name ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const latest = useRef(name);
-  latest.current = name;
-  useEffect(() => () => {
-    const c = store.category(props.id);
-    const clean = latest.current.trim();
-    if (c && clean && clean !== c.name) store.updateCategory(c.id, { name: clean });
-  }, []);
+  const name = useField(cat?.name ?? '', (n) => (n.trim() ? store.updateCategory(props.id, { name: n.trim() }) : false));
   if (!cat) return null;
-  const save = () => {
-    const clean = name.trim();
-    if (clean && clean !== cat.name) store.updateCategory(cat.id, { name: clean });
-  };
   return (
     <div class="note">
       <input
         class="note-text single"
-        value={name}
-        onInput={(e) => setName((e.target as HTMLInputElement).value)}
-        onBlur={save}
-        onKeyDown={(e) => { if (e.key === 'Enter') { save(); (e.target as HTMLInputElement).blur(); } }}
+        {...name.on}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         aria-label="Name der Kategorie"
       />
       <div class="note-label">Farbe</div>
@@ -794,43 +661,60 @@ function CategoryNote(props: { id: string; close: () => void }) {
 function SpecialNote(props: { id: string | null; date?: string; close: () => void }) {
   useStore();
   const today = useToday();
-  const existing = props.id ? (store.records.get(props.id) as Special | undefined) : undefined;
-  const [text, setText] = useState(existing?.text ?? '');
-  const [date, setDate] = useState(existing?.date ?? props.date ?? today);
-  const [yearly, setYearly] = useState(existing?.yearly ?? false);
+  // (a new one has no record yet; written down when the app went into the background, it has)
+  const [id, setId] = useState(props.id);
+  const existing = id ? (store.records.get(id) as Special | undefined) : undefined;
+  const [now, set] = useState({ text: existing?.text ?? '', date: existing?.date ?? props.date ?? today, yearly: existing?.yearly ?? false });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
 
+  // As everywhere on the post-its, what was written counts when the note goes away; only what was
+  // changed here is written (not over what came from another device meanwhile).
+  const said = useRef({ id, now, before: now }).current;
+  said.now = now;
   const save = () => {
-    if (!text.trim() || !date) return false;
-    if (existing) store.updateSpecial(existing.id, { text: text.trim(), date, yearly });
-    else store.addSpecial(text, date, yearly);
-    return true;
+    const { text, date, yearly } = said.now;
+    const { before } = said;
+    said.before = said.now;
+    if (!said.id) {
+      if (text.trim()) said.id = store.addSpecial(text.trim(), date || props.date || today, yearly)?.id ?? null;
+      return;
+    }
+    const patch: Partial<Pick<Special, 'text' | 'date' | 'yearly'>> = {};
+    if (text.trim() && text !== before.text) patch.text = text.trim();
+    if (date && date !== before.date) patch.date = date;
+    if (yearly !== before.yearly) patch.yearly = yearly;
+    if (Object.keys(patch).length) store.updateSpecial(said.id, patch);
   };
+  useEffect(() => {
+    const stop = beforeHiding(() => { save(); setId(said.id); });
+    return () => { stop(); save(); };
+  }, []);
+  const finish = () => { if (now.text.trim() || existing) props.close(); else field.current?.focus(); };
 
   return (
     <div class="note">
       <div class="note-label">Besonderes</div>
       <input
+        ref={field}
         class="note-text single"
-        value={text}
+        value={now.text}
         placeholder="z. B. Geburtstag Lisa"
-        onInput={(e) => setText((e.target as HTMLInputElement).value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && save()) props.close(); }}
+        onInput={(e) => set({ ...now, text: e.currentTarget.value })}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) finish(); }}
         aria-label="Was ist besonders?"
       />
       <label class="note-row note-date">
         <span class="note-label">Tag</span>
-        <input type="date" value={date} onChange={(e) => setDate((e.target as HTMLInputElement).value)} />
+        <input type="date" value={now.date} onChange={(e) => set({ ...now, date: e.currentTarget.value })} />
       </label>
       <label class="note-row note-check">
-        <input type="checkbox" checked={yearly} onChange={(e) => setYearly((e.target as HTMLInputElement).checked)} />
+        <input type="checkbox" checked={now.yearly} onChange={(e) => set({ ...now, yearly: e.currentTarget.checked })} />
         <span>jedes Jahr</span>
       </label>
       {existing && <PrepList link={specialLink(existing, props.date ?? existing.date)} />}
       <div class="note-actions">
-        <button type="button" class="note-btn" onClick={() => { if (save()) props.close(); }}>
-          {existing ? 'speichern' : 'eintragen'}
-        </button>
+        <button type="button" class="note-btn save" onClick={finish}>{existing ? 'speichern' : 'eintragen'}</button>
         {existing && (
           <button
             type="button"

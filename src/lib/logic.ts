@@ -58,6 +58,34 @@ export function isVisibleInLists(item: { deleted?: boolean; doneAt?: number | nu
 const byCreated = (a: { createdAt: number; id: string }, b: { createdAt: number; id: string }) =>
   a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1);
 
+// What the rules look up again and again is worked out once for each list of tasks (a change
+// makes a new one): asked for every row of a page, it would take longer than the page itself.
+const liveIndex = new WeakMap<Task[], Map<string, Task>>();
+const partIndex = new WeakMap<Task[], Map<string, Task[]>>();
+
+/** The tasks still there, by their id. */
+export function liveTasks(s: Snapshot): Map<string, Task> {
+  let map = liveIndex.get(s.tasks);
+  if (!map) liveIndex.set(s.tasks, map = new Map(s.tasks.filter((t) => !t.deleted).map((t) => [t.id, t])));
+  return map;
+}
+
+/** The tasks written under another one (see isSubtask for whether they stand there). */
+function partsOf(s: Snapshot, parentId: string): Task[] {
+  let map = partIndex.get(s.tasks);
+  if (!map) {
+    map = new Map();
+    for (const t of s.tasks) {
+      if (t.deleted || !t.parentId) continue;
+      const list = map.get(t.parentId);
+      if (list) list.push(t);
+      else map.set(t.parentId, [t]);
+    }
+    partIndex.set(s.tasks, map);
+  }
+  return map.get(parentId) ?? [];
+}
+
 export interface ListRow {
   task: Task;
   /** The done task it waited for and now stands under (null: in its own place). */
@@ -88,7 +116,7 @@ export function masterRows(s: Snapshot, now: number): ListRow[] {
 
 /** A subtask whose task is still open stands under it (folded in the lists), not on a line of its own. */
 function underOpenParent(s: Snapshot): (t: Task) => boolean {
-  const byId = new Map(s.tasks.filter((t) => !t.deleted).map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   const sub = isSubtask(s);
   return (t) => sub(t) && byId.get(t.parentId!)!.doneAt == null;
 }
@@ -131,7 +159,7 @@ export function areaRows(s: Snapshot, projectId: string, areaId: string | null, 
 
 /** On the page, a subtask stands under its task while that is there; after that on its own. */
 function shownUnderParent(s: Snapshot, now: number): (t: Task) => boolean {
-  const byId = new Map(s.tasks.filter((t) => !t.deleted).map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   const sub = isSubtask(s);
   return (t) => sub(t) && onProjectPage(byId.get(t.parentId!)!, now);
 }
@@ -148,7 +176,7 @@ export function pageSubtasks(s: Snapshot, parentId: string, now: number): Task[]
  * (or, outside projects, both in none), its task still there.
  */
 export function isSubtask(s: Snapshot): (t: Task) => boolean {
-  const byId = new Map(s.tasks.filter((t) => !t.deleted).map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   return (t) => {
     const parent = t.parentId ? byId.get(t.parentId) : undefined;
     return !!parent && parent.id !== t.id && (parent.projectId ?? null) === (t.projectId ?? null);
@@ -179,8 +207,8 @@ export function subtaskRows(s: Snapshot, parentId: string, now: number): ListRow
  */
 export function daySubtasks(s: Snapshot, parentId: string, day: DayKey, today: DayKey, inDay: Set<string>): Task[] {
   const sub = isSubtask(s);
-  return s.tasks
-    .filter((t) => !t.deleted && t.parentId === parentId && sub(t) && !inDay.has(t.id))
+  return partsOf(s, parentId)
+    .filter((t) => sub(t) && !inDay.has(t.id))
     .filter((t) => t.doneDay === day || (day === today && t.doneAt == null))
     .sort(byCreated);
 }
@@ -188,7 +216,7 @@ export function daySubtasks(s: Snapshot, parentId: string, day: DayKey, today: D
 /** Its subtasks not done yet (waiting follow-ups too). */
 export function openSubtasks(s: Snapshot, parentId: string): Task[] {
   const sub = isSubtask(s);
-  return s.tasks.filter((t) => !t.deleted && t.parentId === parentId && t.doneAt == null && sub(t)).sort(byCreated);
+  return partsOf(s, parentId).filter((t) => t.doneAt == null && sub(t)).sort(byCreated);
 }
 
 // --- lying with someone else ("wartet auf …") -------------------------------------------
@@ -209,21 +237,22 @@ export function pendingGroups(s: Snapshot): { who: string; tasks: Task[] }[] {
     .sort((a, b) => since(a.tasks[0]) - since(b.tasks[0]));
 }
 
-/** Whom things were given to before, the latest first (to pick again). */
+/** Whom things were given to before, the latest first (to pick again): also when nothing waits on them now. */
 export function pendingNames(s: Snapshot): string[] {
-  const latest = new Map<string, { who: string; at: number }>();
-  for (const t of s.tasks) {
-    if (t.deleted || !t.pending?.who.trim()) continue;
-    const key = t.pending.who.trim().toLowerCase();
-    const at = t.pending.since;
-    if ((latest.get(key)?.at ?? -1) < at) latest.set(key, { who: t.pending.who.trim(), at });
+  const waiting = s.tasks
+    .filter((t) => !t.deleted && t.pending?.who.trim())
+    .sort((a, b) => b.pending!.since - a.pending!.since)
+    .map((t) => t.pending!.who.trim());
+  const names = new Map<string, string>();
+  for (const who of [...(s.settings.waitedOn ?? []), ...waiting]) {
+    if (!names.has(who.toLowerCase())) names.set(who.toLowerCase(), who);
   }
-  return [...latest.values()].sort((a, b) => b.at - a.at).map((x) => x.who);
+  return [...names.values()];
 }
 
 function listRows(s: Snapshot, now: number, include: (t: Task) => boolean): ListRow[] {
-  const live = s.tasks.filter((t) => !t.deleted);
-  const byId = new Map(live.map((t) => [t.id, t]));
+  const byId = liveTasks(s);
+  const live = [...byId.values()];
   const below = new Map<string, Task[]>();
   const anchors = new Map<string, string | null>();
   const free: Task[] = [];
@@ -281,7 +310,7 @@ export type MasterEntry =
  * no line (once its last step done is seen struck); finished, it stands struck.
  */
 export function masterEntries(s: Snapshot, now: number, seenAt = 0): MasterEntry[] {
-  const byId = new Map(s.tasks.filter((t) => !t.deleted).map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   const settled = (r: ListRow) => r.task.doneAt != null && r.task.doneAt <= seenAt;
   const projects = liveProjects(s)
     .filter((p) => isVisibleInLists(p, s.settings, now))
@@ -313,7 +342,7 @@ export function isEmptyProject(s: Snapshot, projectId: string): boolean {
 
 /** The next step of a project: its open task marked as such (not one still waiting). */
 export function nextStep(s: Snapshot, projectId: string): Task | null {
-  const byId = new Map(s.tasks.filter((t) => !t.deleted).map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   return s.tasks.filter((t) => !t.deleted && t.projectId === projectId && t.next && t.doneAt == null && !t.parked && !isWaiting(t, byId))
     .sort(byCreated)[0] ?? null;
 }
@@ -352,7 +381,7 @@ export function categoryProjects(s: Snapshot, categoryId: string, now: number): 
  */
 export function categoryRows(s: Snapshot, categoryId: string, now: number): Task[] {
   const own = new Set(liveProjects(s).filter((p) => p.categoryId === categoryId).map((p) => p.id));
-  const byId = new Map(s.tasks.filter((t) => !t.deleted).map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   const sub = isSubtask(s);
   const under = (t: Task) => sub(t) && isVisibleInLists(byId.get(t.parentId!)!, s.settings, now) && byId.get(t.parentId!)!.categoryId === categoryId;
   return categoryTasks(s, categoryId, now).filter((t) => !(t.projectId && own.has(t.projectId)) && !under(t));
@@ -360,14 +389,14 @@ export function categoryRows(s: Snapshot, categoryId: string, now: number): Task
 
 /** What the line of a project in the master list shows: "!" for an important open task, the dot for one open today. */
 export function projectMarks(s: Snapshot, projectId: string, today: DayKey, index: Map<string, Entry[]>): { important: boolean; today: boolean } {
-  const byId = new Map(s.tasks.map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   const open = s.tasks.filter((t) => !t.deleted && t.projectId === projectId && t.doneAt == null && !isWaiting(t, byId));
   return { important: open.some((t) => t.important), today: open.some((t) => isOpenToday(t, today, index)) };
 }
 
-/** How far a project is: its tasks done and all of them. */
+/** How far a project is: its tasks done and all of them (without those taking a break in the beach chair). */
 export function projectProgress(s: Snapshot, projectId: string): { done: number; total: number } {
-  const tasks = s.tasks.filter((t) => !t.deleted && t.projectId === projectId);
+  const tasks = s.tasks.filter((t) => !t.deleted && t.projectId === projectId && (t.doneAt != null || !t.parked));
   return { done: tasks.filter((t) => t.doneAt != null).length, total: tasks.length };
 }
 
@@ -430,7 +459,7 @@ export function entriesByTask(entries: Entry[]): Map<string, Entry[]> {
 
 /** Deadlines first (in red), then the tasks written into the day. */
 export function dayItems(s: Snapshot, day: DayKey, today: DayKey, index = entriesByTask(s.entries)): DayItem[] {
-  const tasksById = new Map(s.tasks.map((t) => [t.id, t]));
+  const tasksById = liveTasks(s);
   // a task still waiting for another shows up only once it is its turn
   const deadlines: DayItem[] = s.tasks
     .filter((t) => deadlineShowsOn(t, day, today) && !isWaiting(t, tasksById))
@@ -478,6 +507,26 @@ export function nestDayItems(s: Snapshot, items: DayItem[]): { item: DayItem; su
     }));
 }
 
+/** A part of a task under it in a day: written into the day itself (then its item), or standing there only with its task. */
+export interface DayPart { task: Task; state: BoxState; item: DayItem | null }
+export interface DayRow { item: DayItem; parts: DayPart[] }
+
+/** A day as it stands on the page: its items as rows, each with its parts under it, in the order they were written. */
+export function dayRows(s: Snapshot, day: DayKey, today: DayKey, items = dayItems(s, day, today)): DayRow[] {
+  const inDay = new Set(items.map((i) => i.task.id));
+  const stateOf = (t: Task): BoxState => (t.doneDay === day ? 'done' : t.pending ? 'pending' : 'open');
+  return nestDayItems(s, items).map(({ item, subs }) => {
+    const loose = item.task.smart ? [] : daySubtasks(s, item.task.id, day, today, inDay);
+    return {
+      item,
+      parts: [
+        ...subs.map((i) => ({ task: i.task, state: i.state, item: i })),
+        ...loose.map((t) => ({ task: t, state: stateOf(t), item: null })),
+      ].sort((a, b) => byCreated(a.task, b.task)),
+    };
+  });
+}
+
 /** Whether the task stands open in today's page: the small dot in the master list (a deadline pushed to tomorrow does not). */
 export function isOpenToday(task: Task, today: DayKey, index: Map<string, Entry[]>): boolean {
   if (task.deleted || task.doneDay) return false;
@@ -491,9 +540,9 @@ export function isOpenToday(task: Task, today: DayKey, index: Map<string, Entry[
 export const NUDGE_AFTER_DAYS = 10;
 export const NUDGE_AGAIN_DAYS = 7;
 
-/** Whether a task given away has waited so long that it is time to ask. */
+/** Whether a task given away has waited so long that it is time to ask (one in the beach chair has its break). */
 export function waitsTooLong(t: Task, now: number): boolean {
-  if (t.deleted || t.doneAt != null || !t.pending) return false;
+  if (t.deleted || t.doneAt != null || !t.pending || t.parked) return false;
   const from = t.pending.nudgedAt ?? t.pending.since;
   return now - from >= (t.pending.nudgedAt ? NUDGE_AGAIN_DAYS : NUDGE_AFTER_DAYS) * DAY_MS;
 }
@@ -506,17 +555,32 @@ export function waitingTooLong(s: Snapshot, now: number): Task[] {
 export interface Suggestion { task: Task; why: string }
 
 /**
- * A few tasks that might fit today (never written in by themselves): a deadline in the next
- * days, what was left yesterday, a next step of a project, something important, then what has
- * stood in the list longest. Not what is in today already, waits, or is given away.
+ * Whether a task stands open in today: by itself (see isOpenToday), or as an open part
+ * under its task there.
+ */
+export function standsToday(s: Snapshot, today: DayKey, index = entriesByTask(s.entries)): (t: Task) => boolean {
+  const byId = liveTasks(s);
+  const sub = isSubtask(s);
+  return (t) => isOpenToday(t, today, index)
+    || (sub(t) && t.doneAt == null && isOpenToday(byId.get(t.parentId!)!, today, index));
+}
+
+/**
+ * Tasks that might fit today (never written in by themselves): what has lain around longest
+ * and was taken along most often. Not what stands in today already or in a final spurt right
+ * below it, waits, is given away or takes a break.
  */
 export function morningSuggestions(s: Snapshot, today: DayKey, max = 3, index = entriesByTask(s.entries)): Suggestion[] {
-  const byId = new Map(s.tasks.map((t) => [t.id, t]));
-  const openProjects = new Set(s.projects.filter((p) => !p.deleted && p.doneAt == null).map((p) => p.id));
+  const byId = liveTasks(s);
+  const inToday = standsToday(s, today, index);
+  const projects = new Map(s.projects.filter((p) => !p.deleted).map((p) => [p.id, p]));
+  const inOpenProject = (t: Task) => {
+    const p = t.projectId ? projects.get(t.projectId) : undefined;
+    return !t.projectId || (!!p && p.doneAt == null && !p.rush);
+  };
   const candidates = s.tasks.filter((t) => !t.deleted && t.doneAt == null && !t.smart && !t.pending && !t.parked && !isWaiting(t, byId)
-    && !isOpenToday(t, today, index) && t.deferredOn !== today && (!t.projectId || openProjects.has(t.projectId)));
-  // what has lain around longest and was taken along most often, not what is due soon:
-  // the point is to get old things off the list
+    && !inToday(t) && t.deferredOn !== today && inOpenProject(t));
+  // not what is due soon: the point is to get old things off the list
   const todayMs = parseDay(today).getTime();
   const scored = candidates.map((t) => {
     const age = Math.max(0, Math.floor((todayMs - t.createdAt) / DAY_MS));
@@ -539,12 +603,12 @@ function lyingWhy(age: number, carried: number): string {
 /** The questions of the week, one after the other (some to think about, some to plan with). */
 export const REVIEW_QUESTIONS = [
   'Was hat dir diese Woche gutgetan?',
-  'Worauf bist du stolz?',
-  'Was hat mehr Kraft gekostet als gedacht?',
+  'Was möchtest du dir von dieser Woche merken?',
+  'Was hat viel Kraft gekostet?',
   'Was war überraschend leicht?',
-  'Was hast du aufgeschoben – und warum?',
+  'Was ist offen geblieben – und was braucht es?',
   'Wofür bist du dankbar?',
-  'Was willst du nächste Woche anders machen?',
+  'Was nimmst du dir für die nächste Woche vor?',
   'Was könntest du abgeben oder lassen?',
 ];
 export const reviewQuestion = (monday: DayKey) => REVIEW_QUESTIONS[Math.floor(parseDay(monday).getTime() / (7 * DAY_MS)) % REVIEW_QUESTIONS.length];
@@ -597,7 +661,7 @@ export const DEADLINE_LEAVE_MS = 1400;
  */
 export function weekDeadlines(s: Snapshot, monday: DayKey, today: DayKey, now: number): { task: Task; mark: DeadlineMark }[] {
   const sunday = addDays(monday, 6);
-  const byId = new Map(s.tasks.map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   return s.tasks
     .filter((t) => !t.deleted && t.deadline && compareDays(t.deadline, monday) >= 0 && compareDays(t.deadline, sunday) <= 0)
     .filter((t) => !isWaiting(t, byId))
@@ -684,10 +748,10 @@ export function prepSuggestions(s: Snapshot, linkKey: string, text: string, now:
   return matching(s, text, now, (t) => t.link?.key === linkKey, limit);
 }
 
-/** Existing tasks that match what is being typed into today; those already open today are left out. */
+/** Existing tasks that match what is being typed into today; those standing open there are left out. */
 export function todaySuggestions(s: Snapshot, today: DayKey, text: string, now: number, limit = 5): Task[] {
-  const index = entriesByTask(s.entries);
-  return matching(s, text, now, (t) => isOpenToday(t, today, index), limit);
+  if (text.trim().length < 2) return [];
+  return matching(s, text, now, standsToday(s, today), limit);
 }
 
 /** Open tasks (those of projects too) containing the typed text, those starting with it first. */
@@ -748,7 +812,7 @@ export interface PrepRow {
 export function prepRows(s: Snapshot, key: string): PrepRow[] {
   const tasks = linkedTasks(s, key);
   const here = new Set(tasks.map((t) => t.id));
-  const byId = new Map(s.tasks.map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   const below = new Map<string, Task[]>();
   const roots: Task[] = [];
   for (const t of tasks) {
@@ -813,8 +877,8 @@ export interface FollowUp {
  * Built once per snapshot, asked per task.
  */
 export function followUps(s: Snapshot): (motherId: string) => FollowUp[] {
-  const live = s.tasks.filter((t) => !t.deleted);
-  const byId = new Map(live.map((t) => [t.id, t]));
+  const byId = liveTasks(s);
+  const live = [...byId.values()];
   const kids = new Map<string, Task[]>();
   for (const t of live) {
     if (!isWaiting(t, byId)) continue;
@@ -837,7 +901,7 @@ export function followUps(s: Snapshot): (motherId: string) => FollowUp[] {
 
 /** Whether "task comes after mother" would close a loop (the task is the mother or comes before it). */
 export function wouldLoop(s: Snapshot, motherId: string, taskId: string): boolean {
-  const byId = new Map(s.tasks.map((t) => [t.id, t]));
+  const byId = liveTasks(s);
   const seen = new Set<string>();
   const stack = [motherId];
   while (stack.length) {

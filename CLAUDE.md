@@ -186,8 +186,8 @@ Bedienung und Einrichtung: `README.md`.
   wurde inzwischen von Hand geändert. Wie das im Alltag passt, probiert die Nutzerin
   noch aus.
 - „Wartet auf …“ (`task.pending`: wer, seit wann): Eine Aufgabe liegt bei jemand anderem
-  (abgegeben, Antwort steht aus). Im Post-it setzen (Namen von früher als Chips) und mit
-  „×“ zurücknehmen. Sanduhr im Kästchen (auch an vergangenen Tagen statt des Strichs), in
+  (abgegeben, Antwort steht aus). Im Post-it setzen (Namen von früher als Chips, die letzten zwölf,
+  `settings.waitedOn`, auch wenn nichts mehr bei ihnen liegt) und mit „×“ zurücknehmen. Sanduhr im Kästchen (auch an vergangenen Tagen statt des Strichs), in
   den Listen blass mit Sanduhr statt Punkt und „· wer“ dahinter; Deadlines wandern weiter.
   Seite „Wartet“ (Lasche mit Sanduhr): eine Fineliner-Box pro Person, „seit …“. Erledigt
   → wartet nicht mehr. Nachhaken (`waitsTooLong`): nach 10 Tagen (nach dem letzten Nachfragen: 7,
@@ -220,7 +220,8 @@ Bedienung und Einrichtung: `README.md`.
   eines Bereichs, eines Projekts, einer Kategorie, rechts im Kopf jeder „Wartet“-Box, und am Tag: den
   Tagesnamen antippen → kleiner Zettel „teilen“): ganze Listen (`ShareWhat`: Aufgabe, Bereich, Projekt mit
   Bereichen als Zwischenüberschriften und „Ohne Bereich“, Tag so wie er dasteht – erledigt, liegen
-  geblieben, weitergeschoben –, Kategorie, wartet auf …). Fensterchen
+  geblieben, weitergeschoben, mit allen Teilen unter ihrer Aufgabe und dem Haushalt des Tages –,
+  Kategorie, wartet auf …). Fensterchen
   mit Auswahl (mit Unteraufgaben, erledigte auch, mit Notizen, mit Bildern klein/groß),
   Vorschau wie es aussieht, unten „als Bild“ (PNG, sehr lang → mehrere) oder „als PDF“
   (A4-Seiten als Bilder, `src/lib/pdf.ts`), dann das Teilen-Menü des Geräts (Claude, Mail,
@@ -246,11 +247,17 @@ Bedienung und Einrichtung: `README.md`.
   Titel „Endspurt · Name“ mit Bild (antippen → Projektseite): „jetzt“ genau eine Aufgabe (etwas größer), „danach“
   zwei, dann nur „und n weitere“ (antippen zeigt alle, „nur die nächsten“). Kästchen → erledigt und abgehakt in
   heute geschrieben (`doneOn`), kurz durchgestrichen, die nächste rückt nach. Reihenfolge: von Hand (↑ einen Platz
-  vor, ⤒ ganz nach vorn, nur in der langen Ansicht), sonst wichtig zuerst, dann Deadline, dann wie geschrieben;
+  vor, ⤒ ganz nach vorn, nur in der langen Ansicht), sonst wichtig zuerst (auch vor die von Hand geordneten,
+  wo auch immer mit „!“ geschrieben), dann Deadline, dann wie geschrieben;
   Unteraufgaben stehen direkt vor ihrer Aufgabe. „noch etwas dazu …“ in der Box: ans Ende, mit „!“ nach vorn.
   Wartende stehen unten („wartet: …“), Strandkorb und wartende Folgeaufgaben nicht. Unten „bis Mi 23.12. · noch
   n Tage“; ist die Zeit um und noch etwas offen: „3 Tage mehr“ oder „Endspurt beenden“; alles erledigt: „Alles
   erledigt.“ und „Endspurt beenden“. Nichts kommt von selbst in den Tag.
+  Im Endspurt Abgehaktes steht im Tag zusammengefasst (`foldRushDone`, `entry.rush`): ab zwei eine Zeile
+  „Weihnachten · 7 erledigt“ mit Projektbild und Dreieck (anfangs zu, antippen klappt sie eingerückt aus),
+  unter den übrigen Aufgaben; auch in früheren Tagen und nach dem Ende des Endspurts. Ebenso alles aus einem
+  Projekt, das nur als erledigt in den Tag kam (`entry.retro`). Von Hand in den Tag Geschriebenes bleibt eine
+  eigene Zeile, außer am Tag, an dem das Projekt abgeschlossen wurde: dann kommt alles in die eine Zeile.
 - Strandkorb (`task.parked`, `src/ui/Parked.tsx`): ein Parkplatz ohne Scham für Aufgaben, die schon lange
   in der Liste stehen und drücken. „⛱ in den Strandkorb“ im Post-it (auch im Hinweis „oft mitgenommen“ und
   in der Mehrfachauswahl) → raus aus Masterliste, Kategorien, Projektseiten, Vorschlägen und Zettel „für
@@ -282,8 +289,10 @@ Bedienung und Einrichtung: `README.md`.
   ausgeblendet; auch in früheren Wochen), Folgeaufgaben rücken nach.
 - Kleine, befriedigende Rückmeldungen (kurz, nie bremsend, bei „weniger Bewegung“ aus):
   Abhaken lässt das Kästchen kurz unter dem Stift nachgeben, mit leisem Kratzen (Geräusche
-  abschaltbar); ist alles, was heute offen stand, erledigt, steht unter „heute“ in grüner
-  Tinte „geschafft ✓“ (geht wieder, wenn Neues dazukommt); ein Seitenwechsel legt die neue
+  abschaltbar); ist alles, was heute offen stand, erledigt (auch die Teile unter den Aufgaben,
+  `dayFinished`), steht unter „heute“ in grüner Tinte „geschafft ✓“ (geht wieder, wenn Neues
+  dazukommt; ein leerer Haushaltsplan hält es nicht auf, und solange ein Endspurt noch etwas zu tun
+  hat, reicht das dort Abgehakte allein nicht); ein Seitenwechsel legt die neue
   Seite kurz von der Seite auf; was in heute gezogen wird, lässt den Tag kurz warm
   aufleuchten; Knöpfe geben unter dem Finger nach.
 - Wochenrückschau (`review`, `src/ui/Review.tsx`, `weekLook`): ab Sonntag (und in jeder vergangenen Woche)
@@ -318,6 +327,10 @@ Bedienung und Einrichtung: `README.md`.
   davor, „früher“ mit Datum), und schreibt sie dort abgehakt hinein (`entry.retro`;
   dort wieder angetippt, verschwindet sie aus dem Tag). In Tage ziehen geht weiterhin
   nur nach heute.
+- Erledigt-Tag nachträglich ändern (`changeDoneDay`): im Post-it jeder erledigten Aufgabe (auch im Tag und im
+  Archiv) „✓ erledigt heute · anderer Tag …“ → dieselbe Tagesauswahl. Sie steht dann dort abgehakt; stand sie
+  im alten Tag nur als erledigt (`entry.retro`), geht sie dort weg, von Hand Hineingeschriebenes bleibt (blass).
+  Mit ihr zusammen erledigte Unteraufgaben gehen mit; `doneAt` (Abhak-Zeitpunkt) bleibt.
 - Deko (`deco`, `award`; Regeln in `src/lib/milestones.ts`, Motive in `src/ui/decoPieces.tsx`):
   Besondere Momente schenken je einmal einen Stempel, Sticker, eine Kritzelei oder
   Washi-Tape. Belohnung als kleines Extra, kein Fokus: keine Liste, kein Fortschritt,
@@ -326,7 +339,7 @@ Bedienung und Einrichtung: `README.md`.
   passender Spruch; antippen legt ihn weg (auf allen Geräten). Kein Konfetti, kein „Du
   hast eine Belohnung erhalten!“. Aufkleben: freie Stelle der Woche gedrückt halten →
   Fächer mit den Arten → darauf gleiten → Motiv → loslassen (klebt am Druckpunkt);
-  ohne Gleiten loslassen = antippen. Hängt an einem Tag oder am Kopf der Woche und
+  ohne Gleiten loslassen = antippen. In einer Ecke rückt der ganze Fächer herein, nichts ist abgeschnitten. Hängt an einem Tag oder am Kopf der Woche und
   scrollt mit, ohne Funktion, über der Schrift, ohne Tippen zu blockieren. Größe und
   Drehung frei (Griff oder zwei Finger), „×“ zieht ab. Abschaltbar (Aussehen → Deko).
 - Termine aus Google lassen sich in Bullet ausblenden, ohne sie in Google zu ändern.
@@ -346,7 +359,11 @@ Bedienung und Einrichtung: `README.md`.
   → GiroCode (EPC-QR) zum Scannen mit der Banking-App. „aus dem Foto lesen“ füllt leere
   Felder per Texterkennung im Gerät (tesseract.js, Dateien in `ocr/` auf dem eigenen
   Webspace, nie von fremden Servern). Bullet überweist nie selbst.
-- Esc verlässt jede Schreibzeile (der angefangene Text verfällt).
+- Esc verlässt jede Schreibzeile (der angefangene Text verfällt) und schließt immer nur das Oberste
+  (`useEsc`). Sonst geht Getipptes nie verloren (`src/ui/fields.tsx`): Felder schreiben beim Verlassen, beim
+  Schließen und wenn die App in den Hintergrund geht zurück; eine Schreibzeile, die mit Geschriebenem
+  verschwindet (Seite verlassen, Zettel zu), schreibt es wie mit Enter – nur die Zeile unter heute behält es,
+  bis man wiederkommt (nichts kommt von selbst in den Tag).
 - Aufgaben mit Notiz tragen ein kleines handgeschriebenes „i“. Mit Maus oder Trackpad: Ruht der Zeiger kurz auf einer Aufgabe mit Notiz, steht die Notiz
   auf einem kleinen Zettel daneben (`NoteHover.tsx`, Zeilen mit `data-note`).
 - Kategorien: Farbklecks und ein selbst gewähltes Symbol (`category.icon`, die Dinge der
@@ -386,7 +403,7 @@ Bedienung und Einrichtung: `README.md`.
   erledigt im Tag (`extra`), zählt nicht von selbst mit; auf „Haushaltsaufgaben“ gezogen (oder
   „dazuzählen“) zählt es mit und der Rest wird neu geplant. Antippen → Zettel auch mit „aus dem Tag nehmen“. Ist etwas fällig, passt aber nichts in
   die Zeit (freier Tag), steht dort leise „Heute passt nichts in die Zeit“ (nicht sauber,
-  nicht grün; `choreday.due`). Nichts fällig → kein Unterpunkt,
+  nicht grün; `choreday.due`); ist alles weggelassen: „Für heute ist nichts eingeplant.“ (`emptyPlan`). Nichts fällig → kein Unterpunkt,
   ein grünes Glitzern daneben, Tipp/Zeiger: „alles sauber!“, und das Haus ist gleich grün (wie
   erledigt). „Zuletzt gemacht“ über das Feld „fällig“ (heute = abhaken, gestern, vor 3
   Tagen … noch nie, Datum). Länger als die Zeit jedes Wochentags → leise „passt an keinem Tag“
@@ -405,7 +422,9 @@ Bedienung und Einrichtung: `README.md`.
   Wdh); ein leeres Feld nimmt das Graue. „✓ Satz speichern“ legt ihn gleich ab (der Eintrag steht
   sofort in der Tabelle), dann kommt die nächste Zeile; sind die empfohlenen Sätze geschafft, steht
   grün „… geschafft – mehr braucht es heute nicht.“ und „abschließen“ ist der Hauptknopf. Gespeicherte
-  Sätze lassen sich mit × streichen. Ein Eintrag (`lift`) hält die Sätze (`rows`) und fasst sie
+  Sätze lassen sich mit × streichen; berichtigen Satz für Satz über den Eintrag auf der Geräteseite
+  (`changeSet`). Noch einmal „+“ am selben Tag schreibt am Eintrag von heute weiter; ein Satz mit getippten
+  Wiederholungen wird auch beim Schließen behalten. Ein Eintrag (`lift`) hält die Sätze (`rows`) und fasst sie
   zusammen (schwerstes Gewicht, die meisten Wdh daran, Zahl der Sätze).
   Empfehlung (`suggest`, doppelte Progression nach ACSM, 8–12 Wdh): Haben alle Sätze am schwersten
   Gewicht 12 geschafft → etwa 5 % mehr (Stufen 2,5 kg, Beine 5 kg; Gegengewicht: weniger Hilfe, höchstens
@@ -453,7 +472,8 @@ Bedienung und Einrichtung: `README.md`.
   Test“, oranges Icon, Schild „Test“, eigene Daten). `main` → echter Ordner. Auf
   `main` kommt nur, was die Nutzerin freigegeben hat. Sie hat erlaubt, immer sofort freizugeben:
   nach den Prüfungen erst Testordner, dann gleich `main`.
-- UI-Texte auf Deutsch, Bezeichner und Kommentare im Code auf Englisch.
+- UI-Texte auf Deutsch, Bezeichner und Kommentare im Code auf Englisch. Nichts Wertendes in den Texten
+  (kein „schon“, „endlich“, „immerhin“ o. Ä.): sachlich sagen, was ist.
 - Robustheit: Einträge im Tag haben eine feste id aus Aufgabe und Tag (`entryId`), damit
   zwei Geräte nicht zwei Zeilen erzeugen. Die Daten auf dem Gerät gehören dem zuletzt
   Angemeldeten (`owner`); meldet sich jemand anderes an, beginnt das Gerät leer. Ein zu großer

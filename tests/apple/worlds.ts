@@ -6,11 +6,11 @@ import { readBang } from '../../src/lib/bang';
 import { allClean, planDone } from '../../src/lib/chores';
 import { stableId } from '../../src/lib/ids';
 import {
-  dayItems, daySubtasks, entriesByTask, isOpenToday, isWaiting, masterEntries, nestDayItems, openSubtasks, specialsOn,
+  dayRows, entriesByTask, isOpenToday, isWaiting, masterEntries, openSubtasks, pendingNames, specialsOn, type DayRow,
 } from '../../src/lib/logic';
 import type { AnyRecord, Task } from '../../src/lib/model';
-import { rushDaysLeft, rushProjects, rushQueue } from '../../src/lib/rush';
-import { exercisesOf, restOfExercise, stepOf, suggest } from '../../src/lib/training';
+import { dayFinished, foldRushDone, rushDaysLeft, rushProjects, rushQueue } from '../../src/lib/rush';
+import { exercisesOf, liftsOf, restOfExercise, stepOf, suggest } from '../../src/lib/training';
 import { entryId, Store } from '../../src/store/store';
 
 /** Dice that fall the same way every time (mulberry32). */
@@ -58,7 +58,8 @@ function records(d: Dice, today: DayKey, clock: number): AnyRecord[] {
     ...base('project', 'p'), name: d.pick(WORDS), icon: 'stern', color: '#883344', createdAt: at(),
     ...maybe(0.4, () => ({ categoryId: cat() })),
     ...maybe(0.5, () => ({ rush: { until: day(-2, 9), since: at() } })),
-    ...maybe(0.15, () => ({ doneAt: at() })),
+    // (at noon: the same day in every time zone the tests may run in)
+    ...maybe(0.2, () => ({ doneAt: Date.parse(`${day(-3, 0)}T12:00:00Z`) })),
     ...maybe(0.1, () => ({ deleted: true })),
   }));
   const tasks: Record<string, unknown>[] = [];
@@ -119,6 +120,19 @@ function records(d: Dice, today: DayKey, clock: number): AnyRecord[] {
     };
     entries.set(e.id, e);
   }
+  // some of a project ticked on one day, most of them in its final spurt
+  if (projects.length && d.chance(0.6)) {
+    const p = d.pick(projects).id;
+    const on = d.chance(0.6) ? today : day(-3, 0);
+    for (const t of tasks.filter((x) => !x.smart && d.chance(0.5)).slice(0, d.int(1, 5))) {
+      Object.assign(t, { doneAt: at(), doneDay: on }, d.chance(0.8) ? { projectId: p } : {});
+      const e = {
+        id: entryId(String(t.id), on), type: 'entry', updatedAt: at(), taskId: t.id, day: on, createdAt: at(),
+        ...maybe(0.8, () => ({ retro: true, ...maybe(0.7, () => ({ rush: d.chance(0.9) ? p : 'fort' })) })),
+      };
+      entries.set(e.id, e);
+    }
+  }
   const choreDays = [today, day(-3, -1)].filter(() => chores.length && d.chance(0.6)).map((on) => ({
     id: `choreday-${on}`, type: 'choreday', updatedAt: at(), day: on,
     items: chores.filter(() => d.chance(0.35)).map((c) => ({ choreId: c.id, minutes: c.min, done: d.chance(0.2) })),
@@ -152,23 +166,24 @@ function records(d: Dice, today: DayKey, clock: number): AnyRecord[] {
   }));
   const settings = d.chance(0.7) ? [{
     id: 'settings', type: 'settings', updatedAt: at(), font: 'kalam', dayFormat: d.pick(['zahl', 'tag']), hideDoneAfterDays: d.pick([1, 7]),
-    choreMinutes: [20, 30, 45, 15, 60, 0, 30], ...maybe(0.3, () => ({ listClearedAt: at() })),
+    choreMinutes: [20, 30, 45, 15, 60, 0, 30], ...maybe(0.3, () => ({ listClearedAt: at() })), ...maybe(0.5, () => ({ waitedOn: ['Lena', 'JO'] })),
   }] : [];
   return [...settings, ...cats, ...projects, ...tasks, ...entries.values(), ...specials, ...chores, ...choreDays, ...ticks, ...exercises, ...lifts] as AnyRecord[];
 }
 
-/** What stands in a day, as the page puts it together (WeekView, Subtasks). */
-function dayRows(s: Store, day: DayKey, today: DayKey) {
+/** What stands in a day, as on the page: its rows, what is folded into one line per project, whether it is finished. */
+function dayView(s: Store, day: DayKey, today: DayKey) {
   const snap = s.snapshot();
-  const items = dayItems(snap, day, today);
-  const inDay = new Set(items.map((i) => i.task.id));
-  return nestDayItems(snap, items).map(({ item, subs }) => ({
-    id: item.task.id, kind: item.kind, state: item.state,
-    subs: [
-      ...subs.map((i) => ({ t: i.task, state: i.state as string })),
-      ...(item.task.smart ? [] : daySubtasks(snap, item.task.id, day, today, inDay)).map((t) => ({ t, state: t.doneDay === day ? 'done' : t.pending ? 'pending' : 'open' })),
-    ].sort((a, b) => a.t.createdAt - b.t.createdAt || (a.t.id < b.t.id ? -1 : 1)).map((x) => `${x.t.id} ${x.state}`),
-  }));
+  const all = dayRows(snap, day, today);
+  const { rows, groups } = foldRushDone(snap, day, all);
+  const row = ({ item, parts }: DayRow) => ({
+    id: item.task.id, kind: item.kind, state: item.state, subs: parts.map((p) => `${p.task.id} ${p.state}`),
+  });
+  return {
+    rows: rows.map(row),
+    folded: groups.map((g) => ({ id: g.project.id, count: g.count, rows: g.rows.map(row) })),
+    finished: dayFinished(snap, all),
+  };
 }
 
 function views(s: Store, today: DayKey, now: number) {
@@ -185,7 +200,7 @@ function views(s: Store, today: DayKey, now: number) {
       const day = addDays(today, n);
       const cd = s.choreDay(day);
       return [day, {
-        rows: dayRows(s, day, today),
+        ...dayView(s, day, today),
         specials: specialsOn(snap.specials, day).map((x) => x.id),
         chores: cd ? {
           items: cd.items.map((i) => `${i.choreId} ${i.minutes} ${i.done}`), extra: cd.extra.map((i) => `${i.choreId} ${i.minutes}`),
@@ -202,10 +217,13 @@ function views(s: Store, today: DayKey, now: number) {
       return { id: p.id, left: rushDaysLeft(p, today), queue: ids(q.queue), tops: ids(q.tops), waiting: ids(q.waiting) };
     }),
     training: exercisesOf(snap).map((e) => {
-      const rest = restOfExercise(snap, e, today);
-      const aim = suggest(snap, e);
-      return { id: e.id, rest: rest.state, left: rest.daysLeft, since: rest.since, weight: aim.weight, reps: aim.reps, sets: aim.sets, step: [stepOf(e, 40), stepOf(e, 100)] };
+      const rest = (without?: string) => { const r = restOfExercise(snap, e, today, without); return [r.state, r.daysLeft, r.since]; };
+      const aim = (before?: DayKey) => { const a = suggest(snap, e, before); return [a.weight, a.reps, a.sets]; };
+      // while writing today's sets, today's own time does not count
+      const now = liftsOf(snap, e.id).filter((l) => l.day === today).pop();
+      return { id: e.id, rest: rest(), restBefore: rest(now?.id), aim: aim(), aimBefore: aim(today), step: [stepOf(e, 40), stepOf(e, 100)] };
     }),
+    names: pendingNames(snap),
     deadlines: ids(snap.tasks.filter((t) => !t.deleted && t.doneAt == null && !!t.deadline && t.deadline >= today && !isWaiting(t, byId))
       .sort((a, b) => (a.deadline! < b.deadline! ? -1 : a.deadline! > b.deadline! ? 1 : a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)))),
   };
@@ -221,8 +239,9 @@ export function world(seed: number, ids: { n: number }): World {
   const given = records(d, today, clock);
   const s = new Store(() => clock);
   s.persist = false;
-  // decoration is given by the page alone
-  (s as unknown as { grant: () => void }).grant = () => {};
+  // decoration is given by the page alone, and it alone remembers names (the settings are one
+  // record: a watch that was away for a while must not set the rest of them back)
+  Object.assign(s, { grant: () => {}, rememberWho: () => {} });
   s.applyRemote(structuredClone(given));
 
   const steps: World['steps'] = [];

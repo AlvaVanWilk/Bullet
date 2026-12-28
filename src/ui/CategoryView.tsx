@@ -12,6 +12,7 @@ import { store } from '../store/store';
 import { clickSuppressed, startDrag } from './drag';
 import { useRef, useState } from 'preact/hooks';
 import { FollowRows, FollowToggle, useFolds } from './Follow';
+import { atOnce } from './fields';
 import { useGridRows } from './gridRows';
 import { ClipMark, hasClip, NoteMark, PendingWho, TaskText } from './ink';
 import { NewLine } from './NewLine';
@@ -104,21 +105,23 @@ export function CategoryView(props: { id: string }) {
         <div class="cat-add-project">
           {addingProject ? (
             <NewLine
+              line={`projects|${cat.id}`}
               placeholder="Neues Projekt …"
               autoFocus
               onEnter={(name) => { store.addProject(name, cat.id); setAddingProject(false); }}
               onLeave={() => setAddingProject(false)}
             />
           ) : (
-            <button type="button" class="cat-add-project-btn" onClick={() => setAddingProject(true)}>+ Projekt</button>
+            <button type="button" class="cat-add-project-btn" onClick={() => atOnce(() => setAddingProject(true))}>+ Projekt</button>
           )}
         </div>
         <ul class="task-list cat-tasks" ref={listRef}>
           {tasks.map((t) => row(t, false))}
         </ul>
         <AddLine
+          line={`category|${cat.id}`}
           placeholder="Aufgabe eintragen …"
-          head="schon vorhanden – antippen zum Herholen:"
+          head="vorhanden – antippen zum Herholen:"
           find={(text) => suggestions(snap, cat.id, text, Date.now())}
           onTake={(t) => store.updateTask(t.id, { categoryId: cat.id })}
           onAdd={(text) => store.addTask(text, cat.id)}

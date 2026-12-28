@@ -5,16 +5,15 @@
 // a marker, and turned into tasks when they are ripe. Nothing here has to be a
 // task: it is for all that comes to mind.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import rough from 'roughjs';
-import { seedOf } from './ink';
-import { Checkbox, NoteMark } from './ink';
 import type { Project, Thought, ThoughtDoodle, ThoughtMark, ThoughtStyle, Thread, ThreadLineStyle } from '../lib/model';
+import { readDraft, writeDraft } from '../store/local';
 import { store } from '../store/store';
-import { observable, ui, useStore } from './state';
-import { exportIdeaSheet, type IdeaExport } from './ideaExport';
-import { ShareIcon } from './PostIt';
-import { send } from './Share';
+import { atOnce, TextArea, useField } from './fields';
+import { Checkbox, NoteMark, seedOf } from './ink';
+import { ShareIcon } from './Share';
+import { observable, ui, useEsc, useStore } from './state';
 
 const SQ = 28;
 /**
@@ -89,7 +88,6 @@ export const FILL_COLORS: { key: string; label: string; color: string }[] = [
 ];
 const fillColor = (key?: string | null) => FILL_COLORS.find((c) => c.key === key)?.color;
 
-/** The little drawings beside a thought, on 24 × 24, drawn by hand when shown. */
 // a dot of 1.9 around (x, y), as a path to fill
 const dot = (x: number, y: number, r = 1.9) => `M${x - r} ${y} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0 Z`;
 const ring = (x: number, y: number, r: number) => `M${x - r} ${y} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0`;
@@ -123,7 +121,9 @@ const DOODLES: Record<ThoughtDoodle, { label: string; d: string; solid?: string;
 export function DoodleMark(props: { doodle: ThoughtDoodle; seed: string; size?: number; class?: string }) {
   const z = props.size ?? 24;
   const doodle = DOODLES[props.doodle];
-  const drawn = doodle.d ? gen.toPaths(gen.path(doodle.d, { roughness: 0.7, stroke: INK, strokeWidth: doodle.w ?? 1.5, seed: seedOf(props.seed) })) : [];
+  const drawn = useMemo(() => (
+    doodle.d ? gen.toPaths(gen.path(doodle.d, { roughness: 0.7, stroke: INK, strokeWidth: doodle.w ?? 1.5, seed: seedOf(props.seed) })) : []
+  ), [props.doodle, props.seed]);
   return (
     <svg class={`idea-doodle ${props.class ?? ''}`} width={z} height={z} viewBox="0 0 24 24" aria-hidden="true" style={{ '--doodle-w': doodle.w ?? 1.5 }}>
       {doodle.solid && <path class="solid" d={doodle.solid} />}
@@ -207,9 +207,13 @@ let writerInput: HTMLInputElement | null = null;
 let writerFinish: ((keep: boolean) => void) | null = null;
 
 function startWriting(at: { x: number; y: number; from: string | null }) {
-  ideaUi.set({ writing: at, linking: null });
+  // (there at once: the line has its place before it takes the focus)
+  atOnce(() => ideaUi.set({ writing: at, linking: null }));
   writerInput?.focus({ preventScroll: true });
 }
+
+/** What is being written, kept on this device meanwhile: if iOS closes the app, it is on the sheet the next time. */
+const writerDraft = (projectId: string) => `idea|${projectId}`;
 
 export function IdeaSheet(props: { project: Project }) {
   const snap = useStore();
@@ -229,7 +233,6 @@ export function IdeaSheet(props: { project: Project }) {
   const [selectTool, setSelectTool] = useState(false);
   const [frame, setFrame] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [sureErase, setSureErase] = useState(false);
-  const [sharing, setSharing] = useState(false);
   // a thread being bent by hand, before it is let go
   const [bending, setBending] = useState<{ id: string; bend: { n: number; t: number } | null } | null>(null);
   const justBent = useRef(false);
@@ -239,14 +242,17 @@ export function IdeaSheet(props: { project: Project }) {
   const live = new Set(thoughts.map((t) => t.id));
   const chosen = selected.filter((id) => live.has(id));
   useEffect(() => { setSureErase(false); }, [chosen.length]);
-  // Esc lets go of what is chosen
-  useEffect(() => {
-    if (!chosen.length && !selectTool) return;
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setSelected([]); setSelectTool(false); } };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [chosen.length, selectTool]);
   const [chosenThread, setChosenThread] = useState<string | null>(null);
+  // something is held: a thread with its buttons, one end of a new thread, several chosen, the frame.
+  // A tap on the paper (or Esc) lets go of it, and does nothing else
+  const held = !!chosenThread || !!state.linking || chosen.length > 0 || selectTool;
+  const letGo = () => {
+    setChosenThread(null);
+    setSelected([]);
+    setSelectTool(false);
+    ideaUi.set({ linking: null });
+  };
+  useEsc(letGo, held);
   // how big what is written is shown (two fingers apart or together; the dotted paper keeps its size)
   const [zoom, setZoomState] = useState(() => savedZoom(p.id));
   const zoomNow = useRef(zoom);
@@ -262,6 +268,42 @@ export function IdeaSheet(props: { project: Project }) {
     el.scrollTop = py(0) * zoom - el.clientHeight / 2.4;
     return () => ideaUi.set({ writing: null, linking: null });
   }, [p.id]);
+
+  // left while writing (the app was closed): what stood there is a thought now
+  useEffect(() => {
+    const key = writerDraft(p.id);
+    const kept = readDraft(key);
+    if (!kept) return;
+    writeDraft(key, '');
+    try {
+      const { x, y, from, text } = JSON.parse(kept) as { x: number; y: number; from: string | null; text: string };
+      store.addThought(p.id, text, x, y, from);
+    } catch { /* nothing to read */ }
+  }, [p.id]);
+
+  // the line one writes on stays in view: when a branch begins beyond the edge, and above the keyboard once it is up
+  useLayoutEffect(() => {
+    const at = state.writing;
+    const el = scroller.current;
+    if (!at || !el) return;
+    const fit = () => {
+      const r = el.getBoundingClientRect();
+      const vv = window.visualViewport;
+      const seen = Math.min(r.bottom, vv ? vv.offsetTop + vv.height : r.bottom) - r.top;
+      const z = zoomNow.current;
+      const x = px(at.x) * z - el.scrollLeft;
+      const y = py(at.y) * z - el.scrollTop;
+      const right = x + 250 * z - (el.clientWidth - 20);
+      const below = y + SQ * z - (seen - 44);
+      // never so far that its beginning goes out on the other side
+      el.scrollLeft += Math.min(Math.max(0, right), x - 20);
+      el.scrollTop += Math.min(Math.max(0, below), y - 30);
+    };
+    fit();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', fit);
+    return () => vv?.removeEventListener('resize', fit);
+  }, [state.writing]);
 
   // the paper grew (or shrank) to the left or top: the view moves along, so nothing jumps
   const placed = useRef({ ox, oy });
@@ -460,15 +502,7 @@ export function IdeaSheet(props: { project: Project }) {
   // held and drawn (at once with a mouse or the frame tool): a frame, all in it chosen
   const tapPaper = (clientX: number, clientY: number) => {
     if (Date.now() - closedWriter.current < 450) return;
-    setChosenThread(null);
-    if (state.linking) {
-      ideaUi.set({ linking: null });
-      return;
-    }
-    if (chosen.length) {
-      setSelected([]);
-      return;
-    }
+    if (held) { letGo(); return; }
     if (state.writing || !canvas.current) return;
     const box = canvas.current.getBoundingClientRect();
     const x = Math.floor((clientX - box.left) / (SQ * zoom)) - sheet.ox;
@@ -632,9 +666,11 @@ export function IdeaSheet(props: { project: Project }) {
       return;
     }
     if (t === 'root') {
-      startBranch(p.id, 'root');
+      if (held) letGo();
+      else startBranch(p.id, 'root');
       return;
     }
+    setChosenThread(null);
     ui.set({ postIt: { kind: 'thought', id: t.id, rect: el.getBoundingClientRect() } });
   };
 
@@ -689,7 +725,8 @@ export function IdeaSheet(props: { project: Project }) {
   };
 
   return (
-    <div class="idea-wrap">
+    // (the corner of the page makes room for a strip at the foot)
+    <div class={`idea-wrap ${state.linking || chosen.length || selectTool ? 'has-strip' : ''}`}>
     <div class="idea-sheet paper" data-paper="dots" ref={scroller} data-scroll>
       <div class="idea-sizer" ref={sizer} style={{ width: `${sheet.cols * SQ * zoom}px`, height: `${sheet.rows * SQ * zoom}px` }}>
       <div
@@ -733,6 +770,7 @@ export function IdeaSheet(props: { project: Project }) {
                     ideaUi.set({ linking: null });
                     return;
                   }
+                  setSelected([]);
                   setChosenThread(chosenThread === th.id ? null : th.id);
                 }}
               />
@@ -837,7 +875,7 @@ export function IdeaSheet(props: { project: Project }) {
         <button
           type="button"
           class="idea-tool"
-          onClick={() => { setSelected([]); setSelectTool(false); setChosenThread(null); ideaUi.set({ linking: null, writing: null }); setSharing(true); }}
+          onClick={() => { letGo(); ideaUi.set({ writing: null }); ui.set({ share: { kind: 'ideas', id: p.id } }); }}
           aria-label="als Bild oder PDF teilen"
           title="als Bild oder PDF teilen"
           disabled={!thoughts.length}
@@ -858,7 +896,6 @@ export function IdeaSheet(props: { project: Project }) {
           </svg>
         </button>
       </div>
-      {sharing && canvas.current && <IdeaShare sheet={canvas.current} project={p} close={() => setSharing(false)} />}
       {selectTool && !frame && (
         <div class="idea-hint" role="status">
           Einen Rahmen um die Gedanken ziehen
@@ -886,55 +923,6 @@ export function IdeaSheet(props: { project: Project }) {
           <button type="button" class="chip" onClick={() => ideaUi.set({ linking: null })}>abbrechen</button>
         </div>
       )}
-    </div>
-  );
-}
-
-/** The sheet to share: a picture of it (cut to what is written), "als Bild" or "als PDF". */
-function IdeaShare(props: { sheet: HTMLElement; project: Project; close: () => void }) {
-  const [dots, setDots] = useState(true);
-  const [made, setMade] = useState<IdeaExport | null>(null);
-  const [busy, setBusy] = useState(true);
-  useEffect(() => {
-    let stale = false;
-    setBusy(true);
-    // after the chosen marks and menus are gone from the sheet
-    const timer = setTimeout(() => {
-      exportIdeaSheet(props.sheet, props.project.name, { dots })
-        .then((m) => {
-          if (stale) { URL.revokeObjectURL(m.preview); return; }
-          setMade((old) => { if (old) URL.revokeObjectURL(old.preview); return m; });
-          setBusy(false);
-        })
-        .catch(() => { if (!stale) setBusy(false); });
-    }, 120);
-    return () => { stale = true; clearTimeout(timer); };
-  }, [dots]);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') props.close(); };
-    addEventListener('keydown', esc);
-    return () => removeEventListener('keydown', esc);
-  }, []);
-  return (
-    <div class="share-layer" onPointerDown={(e) => { if (e.target === e.currentTarget) props.close(); }}>
-      <div class="share-window" role="dialog" aria-label="Ideen teilen">
-        <header class="share-head">
-          <h2>Ideen teilen</h2>
-          <button type="button" class="ghost-btn close-x" onClick={props.close} aria-label="schließen">✕</button>
-        </header>
-        <div class="share-options">
-          <button type="button" class={`chip ${dots ? 'on' : ''}`} aria-pressed={dots} onClick={() => setDots(!dots)}>mit Punkten</button>
-        </div>
-        <div class={`share-preview ${busy ? 'busy' : ''}`} data-scroll>
-          {made && <img src={made.preview} alt="Vorschau" />}
-          {!made && <p class="share-wait">wird gezeichnet …</p>}
-        </div>
-        <footer class="share-foot">
-          <span class="share-count">{props.project.name}</span>
-          <button type="button" class="note-btn" disabled={busy || !made} onClick={() => made && send([made.image], props.project.name)}>als Bild</button>
-          <button type="button" class="note-btn save" disabled={busy || !made} onClick={() => made && send([made.pdf], props.project.name)}>als PDF</button>
-        </footer>
-      </div>
     </div>
   );
 }
@@ -968,22 +956,9 @@ function bendOf(a: Pt, b: Pt, mx: number, my: number) {
   return { n: (rx * -dy + ry * dx) / len, t: Math.max(-0.45, Math.min(0.45, (rx * dx + ry * dy) / (len * len))) };
 }
 
-/** A thread between two, drawn by hand with a little bow and arrowheads if it has them; tapped, it offers them, a branch and the scissors. */
-function ThreadLine(props: {
-  thread: Thread;
-  a: Pt;
-  b: Pt;
-  mid: [number, number];
-  knots: Pt[];
-  fresh: boolean;
-  chosen: boolean;
-  bent: boolean;
-  onDown: (e: PointerEvent) => void;
-  onChoose: () => void;
-}) {
-  const { a, b, thread, mid } = props;
-  const seed = seedOf(thread.id);
-  const line = thread.line ?? 'solid';
+/** The pen strokes of a thread: its line, its arrowheads, the path its words run along, and the smooth line under it (to tap). */
+function drawThread(id: string, a: Pt, b: Pt, mid: [number, number], bent: boolean, line: ThreadLineStyle, arrow: Thread['arrow']) {
+  const seed = seedOf(id);
   const opts = { roughness: 0.9, bowing: 0.6, stroke: INK, strokeWidth: line === 'thick' ? 2.6 : line === 'dotted' ? 1.9 : 1.3, seed };
   // bent by hand: drawn along the smooth bow through its middle (three points alone would overshoot)
   const ctl: [number, number] = [2 * mid[0] - (a.x + b.x) / 2, 2 * mid[1] - (a.y + b.y) / 2];
@@ -1001,13 +976,8 @@ function ThreadLine(props: {
   const drawn = line === 'double'
     // two lines side by side, a little apart
     ? [-1.9, 1.9].flatMap((o, k) => gen.toPaths(gen.curve(along.map(([x, y], i) => [x + normals[i][0] * o, y + normals[i][1] * o] as [number, number]), { ...opts, strokeWidth: 1.1, roughness: 0.6, seed: seed + k })))
-    : gen.toPaths(gen.curve(props.bent ? along : [[a.x, a.y], mid, [b.x, b.y]], opts));
-  // dashes and dots are laid along the line in pixels (not drawn in from one end)
-  const dash = line === 'dashed' ? '8 6' : line === 'dotted' ? '0.5 6' : undefined;
-  const pen = penColor(thread.color);
-  const labelPen = penColor(thread.labelColor) ?? pen;
-  // the words along it, left to right whichever way it runs, a little above it
-  const ltr = a.x <= b.x;
+    : gen.toPaths(gen.curve(bent ? along : [[a.x, a.y], mid, [b.x, b.y]], opts));
+  // the words along it, left to right whichever way it runs, a little above it;
   // the line to write on runs on past both ends, so a word longer than the thread is not cut off
   const past = (p: Pt): Pt => {
     const dx = p.x - ctl[0];
@@ -1016,21 +986,49 @@ function ThreadLine(props: {
     return { x: p.x + (dx / l) * 120, y: p.y + (dy / l) * 120 };
   };
   const [ea, eb] = [past(a), past(b)];
-  const textPath = ltr ? `M ${ea.x} ${ea.y} L ${a.x} ${a.y} Q ${ctl[0]} ${ctl[1]} ${b.x} ${b.y} L ${eb.x} ${eb.y}` : `M ${eb.x} ${eb.y} L ${b.x} ${b.y} Q ${ctl[0]} ${ctl[1]} ${a.x} ${a.y} L ${ea.x} ${ea.y}`;
-  const labelId = `tl-${thread.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  const textPath = a.x <= b.x
+    ? `M ${ea.x} ${ea.y} L ${a.x} ${a.y} Q ${ctl[0]} ${ctl[1]} ${b.x} ${b.y} L ${eb.x} ${eb.y}`
+    : `M ${eb.x} ${eb.y} L ${b.x} ${b.y} Q ${ctl[0]} ${ctl[1]} ${a.x} ${a.y} L ${ea.x} ${ea.y}`;
   // an arrowhead: two short strokes back from the tip, along the curve's last stretch
-  const head = (tip: { x: number; y: number }, from: [number, number], s2: number) => {
+  const head = (tip: Pt, from: [number, number], s2: number) => {
     const ang = Math.atan2(tip.y - from[1], tip.x - from[0]);
     const wing = (side: number): [number, number] => [tip.x - Math.cos(ang + side * 0.5) * 13, tip.y - Math.sin(ang + side * 0.5) * 13];
     return gen.toPaths(gen.linearPath([wing(1), [tip.x, tip.y], wing(-1)], { ...opts, roughness: 0.6, strokeWidth: 1.5, seed: s2 }));
   };
-  const arrow = thread.arrow ?? null;
   const heads = [
-    ...(arrow === 'to' || arrow === 'both' ? head(b, props.bent ? ctl : mid, seed + 1) : []),
-    ...(arrow === 'from' || arrow === 'both' ? head(a, props.bent ? ctl : mid, seed + 2) : []),
+    ...(arrow === 'to' || arrow === 'both' ? head(b, bent ? ctl : mid, seed + 1) : []),
+    ...(arrow === 'from' || arrow === 'both' ? head(a, bent ? ctl : mid, seed + 2) : []),
   ];
-  const smooth = `M ${a.x} ${a.y} Q ${2 * mid[0] - (a.x + b.x) / 2} ${2 * mid[1] - (a.y + b.y) / 2} ${b.x} ${b.y}`;
-    return (
+  return { drawn, heads, textPath, smooth: `M ${a.x} ${a.y} Q ${ctl[0]} ${ctl[1]} ${b.x} ${b.y}` };
+}
+
+/** A thread between two, drawn by hand with a little bow and arrowheads if it has them; tapped, it offers them, a branch and the scissors. */
+function ThreadLine(props: {
+  thread: Thread;
+  a: Pt;
+  b: Pt;
+  mid: [number, number];
+  knots: Pt[];
+  fresh: boolean;
+  chosen: boolean;
+  bent: boolean;
+  onDown: (e: PointerEvent) => void;
+  onChoose: () => void;
+}) {
+  const { a, b, thread, mid, bent } = props;
+  const line = thread.line ?? 'solid';
+  const arrow = thread.arrow ?? null;
+  // drawn anew only when it runs elsewhere or looks different (not for every move of another thought)
+  const { drawn, heads, textPath, smooth } = useMemo(
+    () => drawThread(thread.id, a, b, mid, bent, line, arrow),
+    [thread.id, a.x, a.y, b.x, b.y, mid[0], mid[1], bent, line, arrow],
+  );
+  // dashes and dots are laid along the line in pixels (not drawn in from one end)
+  const dash = line === 'dashed' ? '8 6' : line === 'dotted' ? '0.5 6' : undefined;
+  const pen = penColor(thread.color);
+  const labelPen = penColor(thread.labelColor) ?? pen;
+  const labelId = `tl-${thread.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  return (
     <g class={`idea-thread line-${line} ${props.fresh ? 'fresh' : ''} ${props.chosen ? 'chosen' : ''}`} style={{ '--thread-pen': pen, '--label-pen': labelPen }}>
       {drawn.map((d, i) => dash
         ? <path key={i} class="thread-ink" d={d.d} style={{ strokeDasharray: dash }} />
@@ -1186,16 +1184,15 @@ function useHostSize(ref: { current: Element | null }) {
 function IdeaFill(props: { frame: ThoughtStyle; color: string; seed: string }) {
   const ref = useRef<SVGSVGElement>(null);
   const size = useHostSize(ref);
-  const seed = seedOf(props.seed) + 7;
   const [w, h] = size ?? [0, 0];
-  const marker = { stroke: 'none', fill: '#000', fillStyle: 'hachure', hachureAngle: -32, hachureGap: 5, fillWeight: 7, roughness: 1.1, seed };
-  let drawn: { d: string; fill?: string }[] = [];
-  if (size) {
-    if (props.frame === 'box') drawn = gen.toPaths(gen.rectangle(5, 5, w - 10, h - 10, marker));
-    else if (props.frame === 'cloud') drawn = gen.toPaths(gen.ellipse(w / 2, h / 2, w + 18, h + 14, { ...marker, curveStepCount: 14 }));
-    else if (props.frame === 'burst') drawn = gen.toPaths(gen.ellipse(w / 2, h / 2, w + 22, h + 16, marker));
-    else drawn = gen.toPaths(gen.ellipse(w / 2, h / 2, w + 18, h + 10, marker));
-  }
+  const drawn = useMemo(() => {
+    if (!w) return [];
+    const marker = { stroke: 'none', fill: '#000', fillStyle: 'hachure', hachureAngle: -32, hachureGap: 5, fillWeight: 7, roughness: 1.1, seed: seedOf(props.seed) + 7 };
+    if (props.frame === 'box') return gen.toPaths(gen.rectangle(5, 5, w - 10, h - 10, marker));
+    if (props.frame === 'cloud') return gen.toPaths(gen.ellipse(w / 2, h / 2, w + 18, h + 14, { ...marker, curveStepCount: 14 }));
+    if (props.frame === 'burst') return gen.toPaths(gen.ellipse(w / 2, h / 2, w + 22, h + 16, marker));
+    return gen.toPaths(gen.ellipse(w / 2, h / 2, w + 18, h + 10, marker));
+  }, [w, h, props.frame, props.seed]);
   return (
     <svg ref={ref} class="idea-fill" width={w} height={h} aria-hidden="true" style={{ '--fill': props.color }}>
       <g>{drawn.map((d, i) => <path key={i} d={d.d} stroke-width={7} />)}</g>
@@ -1206,48 +1203,9 @@ function IdeaFill(props: { frame: ThoughtStyle; color: string; seed: string }) {
 /** What is drawn on a thought, as big as it is: its frame (box, cloud, a circle around it) and a stroke under its words. */
 function IdeaMarks(props: { frame: ThoughtStyle; mark: ThoughtMark | null; seed: string }) {
   const ref = useRef<SVGSVGElement>(null);
-  const [size, setSize] = useState<[number, number] | null>(null);
-  useLayoutEffect(() => {
-    const host = ref.current?.parentElement;
-    if (!host) return;
-    const read = () => setSize([host.offsetWidth, host.offsetHeight]);
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(host);
-    return () => ro.disconnect();
-  }, []);
-  const seed = seedOf(props.seed);
+  const size = useHostSize(ref);
   const [w, h] = size ?? [0, 0];
-  const pen = { stroke: INK, strokeWidth: 1.25, seed };
-  const drawn: { d: string }[] = [];
-  if (size) {
-    if (props.frame === 'box') drawn.push(...gen.toPaths(gen.rectangle(2, 2, w - 4, h - 4, { ...pen, roughness: 0.9, bowing: 1 })));
-    if (props.frame === 'cloud') drawn.push(...gen.toPaths(gen.path(cloudPath(w, h, seed), { ...pen, roughness: 0.5, bowing: 0.4, strokeWidth: 1.35 })));
-    if (props.frame === 'burst') drawn.push(...gen.toPaths(gen.polygon(burstPoints(w, h, seed), { ...pen, roughness: 0.6, bowing: 0.3, strokeWidth: 1.35 })));
-    if (props.frame === 'circle') {
-      // circled by hand: once round and a little beyond where it began
-      const rx = w / 2 + 14;
-      const ry = h / 2 + 10;
-      const pts: [number, number][] = [];
-      for (let i = 0; i <= 26; i++) {
-        const t = -0.6 + (i / 26) * (Math.PI * 2 + 0.9);
-        const r = 1 + Math.sin(i * 1.7 + seed) * 0.04;
-        pts.push([w / 2 + Math.cos(t) * rx * r, h / 2 + Math.sin(t) * ry * r * (1 + i * 0.004)]);
-      }
-      drawn.push(...gen.toPaths(gen.curve(pts, { ...pen, roughness: 0.8, strokeWidth: 1.6 })));
-    }
-    const y = h - 3;
-    if (props.mark === 'underline') drawn.push(...gen.toPaths(gen.line(6, y, w - 6, y - 1, { ...pen, roughness: 0.7, strokeWidth: 1.6 })));
-    if (props.mark === 'double') {
-      drawn.push(...gen.toPaths(gen.line(6, y - 2, w - 6, y - 3, { ...pen, roughness: 0.6, strokeWidth: 1.4 })));
-      drawn.push(...gen.toPaths(gen.line(10, y + 2, w - 4, y + 1, { ...pen, roughness: 0.6, strokeWidth: 1.4, seed: seed + 1 })));
-    }
-    if (props.mark === 'wavy') {
-      const pts: [number, number][] = [];
-      for (let x = 6, i = 0; x <= w - 6; x += 6, i++) pts.push([x, y + (i % 2 ? 2.5 : -2.5)]);
-      if (pts.length > 1) drawn.push(...gen.toPaths(gen.curve(pts, { ...pen, roughness: 0.4, strokeWidth: 1.5 })));
-    }
-  }
+  const drawn = useMemo(() => (w ? marksOf(props.frame, props.mark, w, h, seedOf(props.seed)) : []), [w, h, props.frame, props.mark, props.seed]);
   return (
     <svg ref={ref} class="idea-frame" width={w} height={h} aria-hidden="true">
       {drawn.map((d, i) => <path key={i} d={d.d} />)}
@@ -1255,10 +1213,47 @@ function IdeaMarks(props: { frame: ThoughtStyle; mark: ThoughtMark | null; seed:
   );
 }
 
+function marksOf(frame: ThoughtStyle, mark: ThoughtMark | null, w: number, h: number, seed: number): { d: string }[] {
+  const pen = { stroke: INK, strokeWidth: 1.25, seed };
+  const drawn: { d: string }[] = [];
+  if (frame === 'box') drawn.push(...gen.toPaths(gen.rectangle(2, 2, w - 4, h - 4, { ...pen, roughness: 0.9, bowing: 1 })));
+  if (frame === 'cloud') drawn.push(...gen.toPaths(gen.path(cloudPath(w, h, seed), { ...pen, roughness: 0.5, bowing: 0.4, strokeWidth: 1.35 })));
+  if (frame === 'burst') drawn.push(...gen.toPaths(gen.polygon(burstPoints(w, h, seed), { ...pen, roughness: 0.6, bowing: 0.3, strokeWidth: 1.35 })));
+  if (frame === 'circle') {
+    // circled by hand: once round and a little beyond where it began
+    const rx = w / 2 + 14;
+    const ry = h / 2 + 10;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 26; i++) {
+      const t = -0.6 + (i / 26) * (Math.PI * 2 + 0.9);
+      const r = 1 + Math.sin(i * 1.7 + seed) * 0.04;
+      pts.push([w / 2 + Math.cos(t) * rx * r, h / 2 + Math.sin(t) * ry * r * (1 + i * 0.004)]);
+    }
+    drawn.push(...gen.toPaths(gen.curve(pts, { ...pen, roughness: 0.8, strokeWidth: 1.6 })));
+  }
+  const y = h - 3;
+  if (mark === 'underline') drawn.push(...gen.toPaths(gen.line(6, y, w - 6, y - 1, { ...pen, roughness: 0.7, strokeWidth: 1.6 })));
+  if (mark === 'double') {
+    drawn.push(...gen.toPaths(gen.line(6, y - 2, w - 6, y - 3, { ...pen, roughness: 0.6, strokeWidth: 1.4 })));
+    drawn.push(...gen.toPaths(gen.line(10, y + 2, w - 4, y + 1, { ...pen, roughness: 0.6, strokeWidth: 1.4, seed: seed + 1 })));
+  }
+  if (mark === 'wavy') {
+    const pts: [number, number][] = [];
+    for (let x = 6, i = 0; x <= w - 6; x += 6, i++) pts.push([x, y + (i % 2 ? 2.5 : -2.5)]);
+    if (pts.length > 1) drawn.push(...gen.toPaths(gen.curve(pts, { ...pen, roughness: 0.4, strokeWidth: 1.5 })));
+  }
+  return drawn;
+}
+
 /** The line to write a new thought on, right where the paper was tapped (or beside its thought, for a branch). */
 function IdeaWriter(props: { project: Project; at: { x: number; y: number; from: string | null } | null }) {
-  const [text, setText] = useState('');
+  const [text, show] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  const setText = (t: string) => {
+    show(t);
+    const at = ideaUi.get().writing;
+    writeDraft(writerDraft(props.project.id), at && t.trim() ? JSON.stringify({ ...at, text: t }) : '');
+  };
   useEffect(() => {
     writerInput = input.current;
     return () => { if (writerInput === input.current) writerInput = null; };
@@ -1317,7 +1312,6 @@ const MARKS: { key: ThoughtMark | null; label: string }[] = [
   { key: 'wavy', label: 'Welle' },
 ];
 
-/** The note of a thought: its words, how it looks, a branch, a thread, a task; or rub it out. */
 const LINES: { key: ThreadLineStyle; label: string }[] = [
   { key: 'solid', label: 'durchgezogen' },
   { key: 'dashed', label: 'gestrichelt' },
@@ -1337,15 +1331,8 @@ export function ThreadNote(props: { id: string; close: () => void }) {
   useStore();
   const r = store.records.get(props.id);
   const th = r?.type === 'thread' && !r.deleted ? r : null;
-  const [label, setLabel] = useState(th?.label ?? '');
+  const label = useField(th?.label ?? '', (v) => store.updateThread(props.id, { label: v }));
   const [sure, setSure] = useState(false);
-  const latest = useRef(label);
-  latest.current = label;
-  const save = () => {
-    const now = store.records.get(props.id);
-    if (now?.type === 'thread' && !now.deleted && (latest.current.trim() || null) !== (now.label ?? null)) store.updateThread(props.id, { label: latest.current });
-  };
-  useEffect(() => () => save(), []);
   if (!th) return null;
   const line = th.line ?? 'solid';
   return (
@@ -1353,12 +1340,10 @@ export function ThreadNote(props: { id: string; close: () => void }) {
       <div class="note-label">Beschriftung</div>
       <input
         class="note-text thread-label-input"
-        value={label}
+        {...label.on}
         maxLength={80}
         placeholder="was am Faden steht …"
-        onInput={(e) => setLabel((e.target as HTMLInputElement).value)}
-        onBlur={save}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
         aria-label="Beschriftung des Fadens"
       />
       <div class="note-label">Linie</div>
@@ -1419,50 +1404,22 @@ function LineSample(props: { line: ThreadLineStyle }) {
   );
 }
 
+/** The note of a thought: its words, how it looks, a branch, a thread, a task; or rub it out. */
 export function ThoughtNote(props: { id: string; close: () => void }) {
   useStore();
   const t = store.thought(props.id);
-  const [text, setText] = useState(t?.text ?? '');
-  const [memo, setMemo] = useState(t?.note ?? '');
+  const text = useField(t?.text ?? '', (v) => {
+    if (!v.trim()) return false;
+    store.updateThought(props.id, { text: v });
+  });
+  const memo = useField(t?.note ?? '', (v) => store.updateThought(props.id, { note: v }));
   const [sure, setSure] = useState(false);
-  const latest = useRef(text);
-  latest.current = text;
-  const latestMemo = useRef(memo);
-  latestMemo.current = memo;
-  const saveMemo = () => {
-    const now = store.thought(props.id);
-    if (now && (latestMemo.current.trim() ? latestMemo.current.trimEnd() : null) !== (now.note ?? null)) store.updateThought(props.id, { note: latestMemo.current });
-  };
-  useEffect(() => () => {
-    const now = store.thought(props.id);
-    if (now && latest.current.trim() && latest.current.trim() !== now.text) store.updateThought(props.id, { text: latest.current });
-    saveMemo();
-  }, []);
   if (!t) return null;
   const task = t.taskId ? store.task(t.taskId) : undefined;
   return (
     <div class="note thought-note">
-      <textarea
-        class="note-text"
-        value={text}
-        rows={2}
-        maxLength={300}
-        onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }}
-        aria-label="Gedanke"
-      />
-      <textarea
-        maxLength={6000}
-        class="note-memo"
-        value={memo}
-        onBlur={saveMemo}
-        rows={Math.min(6, Math.max(2, memo.split('\n').length + 1))}
-        placeholder="Notiz …"
-        onInput={(e) => setMemo((e.target as HTMLTextAreaElement).value)}
-        // Enter ends the note, Shift+Enter starts a new line
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }}
-        aria-label="Notiz"
-      />
+      <TextArea class="note-text" rows={2} maxLength={300} enterEnds {...text.on} aria-label="Gedanke" />
+      <TextArea class="note-memo" rows={2} maxLength={6000} enterEnds {...memo.on} placeholder="Notiz …" aria-label="Notiz" />
       <div class="note-label">Rahmen</div>
       <div class="chips">
         {FRAMES.map((f) => (
@@ -1513,7 +1470,7 @@ export function ThoughtNote(props: { id: string; close: () => void }) {
             onClick={(e) => ui.set({ postIt: { kind: 'task', id: task.id, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() } })}
           >Aufgabe ansehen</button>
         ) : (
-          <button type="button" class="note-btn" onClick={() => { store.thoughtToTask(t.id); props.close(); }}>→ als Aufgabe</button>
+          <button type="button" class="note-btn" onClick={() => { text.flush(); store.thoughtToTask(t.id); props.close(); }}>→ als Aufgabe</button>
         )}
       </div>
       {!task && <p class="note-hint">„als Aufgabe“: Sie kommt zu den Aufgaben des Projekts, der Gedanke bleibt hier und bekommt ihr Kästchen.</p>}

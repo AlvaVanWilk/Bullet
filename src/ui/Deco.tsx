@@ -17,7 +17,7 @@ import { store } from '../store/store';
 import { GRID } from './baseline';
 import { DecoArt, decoPiece, KIND_NAMES, KINDS, type DecoKind } from './decoPieces';
 import { playPaperSlide, playStick } from './sound';
-import { currentDay, observable, useObservable, useStore } from './state';
+import { currentDay, observable, useEsc, useObservable, useStore } from './state';
 
 const HOLD_MS = 480;
 const SLOP_PX = 9;
@@ -245,37 +245,84 @@ interface Disc { kind: 'kind' | 'piece'; key: string; x: number; y: number; r: n
 
 const KIND_R = 32;
 const PIECE_R = 42;
+/** Smaller in rows, so four or five stand side by side on a phone. */
+const ROW_R = 34;
+/** How far the kinds are from the finger, and how far apart (degrees). */
+const REACH = 92;
+const SPREAD = 58;
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
+/** How far a disc sticks out over the edge of the screen. */
+const beyond = (x: number, y: number, r: number) =>
+  Math.max(0, r + 6 - x) + Math.max(0, x + r + 6 - innerWidth) + Math.max(0, r + 6 - y) + Math.max(0, y + r + 6 - innerHeight);
+
+/** Which way the fan opens: up from the finger, or turned as little as it takes for all of it to be on the screen. */
+function direction(fan: Fan): number {
+  const n = fan.kinds.length;
+  let best = -90;
+  let least = Infinity;
+  for (let turn = 0; turn <= 180; turn += 10) {
+    for (const base of turn ? [-90 + turn, -90 - turn] : [-90]) {
+      let out = 0;
+      for (let i = 0; i < n; i++) {
+        const a = rad(base + (i - (n - 1) / 2) * SPREAD);
+        out += 4 * beyond(fan.x + REACH * Math.cos(a), fan.y + REACH * Math.sin(a), KIND_R);
+        // (and the pieces beyond them, as far as that goes)
+        out += beyond(fan.x + (REACH + 112) * Math.cos(a), fan.y + (REACH + 112) * Math.sin(a), PIECE_R);
+      }
+      if (out < least - 1) { least = out; best = base; }
+    }
+  }
+  return best;
+}
+
 function layout(fan: Fan): { kinds: Disc[]; pieces: Disc[] } {
-  const w = innerWidth, h = innerHeight;
-  // up from the finger; down near the top; leaning inwards near the sides
-  let base = fan.y < 250 ? 90 : -90;
-  if (fan.x < 180) base += base < 0 ? 40 : -40;
-  if (fan.x > w - 180) base += base < 0 ? -40 : 40;
+  const base = direction(fan);
   const n = fan.kinds.length;
   const kinds: Disc[] = fan.kinds.map((k, i) => {
-    const a = rad(base + (i - (n - 1) / 2) * 58);
-    return { kind: 'kind', key: k, x: fan.x + 92 * Math.cos(a), y: fan.y + 92 * Math.sin(a), r: KIND_R };
+    const a = rad(base + (i - (n - 1) / 2) * SPREAD);
+    return { kind: 'kind', key: k, x: fan.x + REACH * Math.cos(a), y: fan.y + REACH * Math.sin(a), r: KIND_R };
   });
-  const pieces: Disc[] = [];
+  // in a corner even that is not enough: all of them move in a little
+  const into = (at: number[], size: number) =>
+    Math.max(0, KIND_R + 6 - Math.min(...at)) - Math.max(0, Math.max(...at) + KIND_R + 6 - size);
+  const dx = into(kinds.map((k) => k.x), innerWidth);
+  const dy = into(kinds.map((k) => k.y), innerHeight);
+  for (const k of kinds) { k.x += dx; k.y += dy; }
   const from = kinds.find((d) => d.key === fan.kind);
-  if (from) {
-    const keys = unlockedByKind().get(fan.kind!) ?? [];
-    const m = keys.length;
-    const step = m > 1 ? Math.min(46, 210 / (m - 1)) : 0;
-    const radius = m > 1 ? Math.max(112, PIECE_R / Math.sin(rad(step / 2)) + 6) : 112;
-    const out = Math.atan2(from.y - fan.y, from.x - fan.x);
-    keys.forEach((key, i) => {
-      const a = out + rad((i - (m - 1) / 2) * step);
-      pieces.push({
-        kind: 'piece', key, r: PIECE_R,
-        x: Math.min(w - PIECE_R - 6, Math.max(PIECE_R + 6, from.x + radius * Math.cos(a))),
-        y: Math.min(h - PIECE_R - 6, Math.max(PIECE_R + 6, from.y + radius * Math.sin(a))),
-      });
-    });
-  }
-  return { kinds, pieces };
+  if (!from) return { kinds, pieces: [] };
+  const keys = unlockedByKind().get(fan.kind!) ?? [];
+  const m = keys.length;
+  const step = m > 1 ? Math.min(46, 210 / (m - 1)) : 0;
+  const radius = m > 1 ? Math.max(112, PIECE_R / Math.sin(rad(step / 2)) + 6) : 112;
+  const out = Math.atan2(from.y - fan.y, from.x - fan.x);
+  const pieces: Disc[] = keys.map((key, i) => {
+    const a = out + rad((i - (m - 1) / 2) * step);
+    return { kind: 'piece', key, r: PIECE_R, x: from.x + radius * Math.cos(a), y: from.y + radius * Math.sin(a) };
+  });
+  return { kinds, pieces: pieces.some((d) => beyond(d.x, d.y, d.r) > 0) ? inRows(keys, fan, kinds) : pieces };
+}
+
+/** No room for a bow (near an edge, on a phone): the pieces in rows above the kinds, or below them. */
+function inRows(keys: string[], fan: Fan, kinds: Disc[]): Disc[] {
+  const w = innerWidth, h = innerHeight;
+  const cell = 2 * ROW_R + 6;
+  const per = Math.min(keys.length, Math.max(1, Math.floor((w - 12) / cell)));
+  const rows = Math.ceil(keys.length / per);
+  const top = Math.min(fan.y, ...kinds.map((k) => k.y - KIND_R));
+  // (their names stand under the kinds)
+  const bottom = Math.max(fan.y, ...kinds.map((k) => k.y + KIND_R + 24));
+  const up = top >= rows * cell + 6 || top > h - bottom;
+  const within = (v: number, size: number) => Math.min(size - ROW_R - 6, Math.max(ROW_R + 6, v));
+  const first = (up ? top - rows * cell : bottom) + cell / 2;
+  // as a block over the finger, moved in from the edge
+  const half = ((per - 1) * cell) / 2;
+  const middle = Math.min(w - ROW_R - 6 - half, Math.max(ROW_R + 6 + half, fan.x));
+  return keys.map((key, i) => ({
+    kind: 'piece', key, r: ROW_R,
+    x: within(middle - half + (i % per) * cell, w),
+    y: within(first + Math.floor(i / per) * cell, h),
+  }));
 }
 
 function discAt(fan: Fan, x: number, y: number): Disc | null {
@@ -286,12 +333,7 @@ function discAt(fan: Fan, x: number, y: number): Disc | null {
 /** The fan over the page, while choosing. */
 export function DecoFan() {
   const { fan } = useDecoUi();
-  useEffect(() => {
-    if (!fan) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') closeFan(); };
-    addEventListener('keydown', esc);
-    return () => removeEventListener('keydown', esc);
-  }, [!!fan]);
+  useEsc(closeFan, !!fan);
   if (!fan) return null;
   const { kinds, pieces } = layout(fan);
   // on click, not on pointer down: the fan must still be there to catch the click,
@@ -323,13 +365,14 @@ export function DecoFan() {
       ))}
       {pieces.map((d, i) => {
         const p = decoPiece(d.key)!;
-        const fit = Math.min(64, (60 * p.w) / p.h);
+        const k = d.r / PIECE_R;
+        const fit = Math.min(64 * k, (60 * k * p.w) / p.h);
         return (
           <button
             key={d.key}
             type="button"
             class={`fan-disc piece ${fan.hover === d.key ? 'hover' : ''}`}
-            style={{ ...pos(d), animationDelay: `${i * 25}ms` }}
+            style={{ ...pos(d), '--r': `${d.r}px`, animationDelay: `${i * 25}ms` }}
             onClick={tap(d)}
             aria-label={`${KIND_NAMES[p.kind]} aufkleben`}
           >
@@ -408,6 +451,7 @@ function DecoOnPage(props: { deco: Deco; selected: boolean; placed: boolean }) {
     dist0: number; ang0: number; size0: number; rot0: number;
   }>(null);
 
+  useEsc(() => decoUi.set({ selected: null }), props.selected);
   // a tap anywhere else puts the piece down again
   useEffect(() => {
     if (!props.selected) return;

@@ -502,7 +502,7 @@ function festivePiece(place: Place, choose: Choose, r: { seed: string; s: number
   switch (place) {
     case 'top':
       return choose([
-        { kind: 'garland', laid: { draw: (c) => <Garland colors={c} seed={s + 11} count={5 + Math.floor(rnd() * 3)} />, style: { top: '-2px', left: `${200 + Math.floor(rnd() * 80)}px` } } },
+        { kind: 'garland', laid: { draw: (c) => <Garland colors={c} seed={s + 11} count={5 + (s % 3)} />, style: { top: '-2px', left: `${200 + Math.floor(rnd() * 80)}px` } } },
         { kind: 'candy-tape', laid: { draw: (c) => <Washi color={c[0]} seed={`${seed}|wt`} pattern="stripes" w={130} h={30} />, style: { top: '0', right: `${150 + Math.floor(rnd() * 120)}px`, transform: `rotate(${tilt(6)})` } } },
       ]);
     case 'right':

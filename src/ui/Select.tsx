@@ -8,9 +8,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { projectInk } from '../lib/colors';
 import { liveCategories, liveProjects, projectAreas } from '../lib/logic';
+import { deleteTask } from '../photos';
 import { store } from '../store/store';
 import { ProjectIcon } from './ProjectIcon';
-import { currentDay, observable, ui, useStore } from './state';
+import { currentDay, observable, ui, useEsc, useStore } from './state';
 import { playPaperSlide } from './sound';
 
 /** The tasks chosen (null: not choosing). */
@@ -84,16 +85,14 @@ export function PickBar() {
       const now = picking.get().ids ?? [];
       picking.set({ ids: now.includes(id) ? now.filter((x) => x !== id) : [...now, id] });
     };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') stopPicking(); };
     document.addEventListener('click', tap, true);
-    document.addEventListener('keydown', key);
     document.body.classList.add('picking');
     return () => {
       document.removeEventListener('click', tap, true);
-      document.removeEventListener('keydown', key);
       document.body.classList.remove('picking');
     };
   }, [ids === null]);
+  useEsc(stopPicking, ids !== null);
   useEffect(() => { setSure(false); }, [ids?.length]);
   useEffect(() => { if (ids === null) { setPanel(null); setProjectFor(null); } }, [ids === null]);
 
@@ -102,13 +101,20 @@ export function PickBar() {
   const n = tasks.length;
   const today = currentDay();
   const done = () => { stopPicking(); playPaperSlide(0.2); };
+  // the parts of a task go where it goes; one moved without its task stands on its own
+  const movable = tasks.filter((t) => !t.parentId || !ids.includes(t.parentId));
   const toProject = (projectId: string | null, areaId: string | null = null) => {
-    for (const t of tasks) store.updateTask(t.id, { projectId, areaId });
+    for (const t of movable) store.updateTask(t.id, { projectId, areaId, parentId: null });
     done();
   };
   const toCategory = (categoryId: string | null) => {
-    for (const t of tasks) store.updateTask(t.id, { categoryId });
+    for (const t of movable) store.updateTask(t.id, { categoryId, parentId: null });
     done();
+  };
+  // the parts first: a task done with all of its parts asks nothing about them
+  const finish = () => {
+    const open = tasks.filter((t) => t.doneAt == null && !t.smart).sort((a, b) => Number(!a.parentId) - Number(!b.parentId));
+    for (const t of open) store.setDone(t.id, true, today);
   };
   const projects = liveProjects(store.snapshot()).filter((p) => p.doneAt == null);
   const categories = liveCategories(store.snapshot());
@@ -159,7 +165,7 @@ export function PickBar() {
       )}
       <div class="pick-row">
         <span class="pick-count">{n === 0 ? 'Aufgaben antippen' : n === 1 ? '1 ausgewählt' : `${n} ausgewählt`}</span>
-        <button type="button" class="chip" disabled={!n} onClick={() => { for (const t of tasks) if (t.doneAt == null && !t.smart) store.setDone(t.id, true, today); done(); }}>✓ erledigt</button>
+        <button type="button" class="chip" disabled={!n} onClick={() => { finish(); done(); }}>✓ erledigt</button>
         <button type="button" class="chip" disabled={!n} onClick={() => { for (const t of tasks) if (t.doneAt == null) store.addEntry(t.id, today); done(); }}>in heute</button>
         {tasks.length > 0 && tasks.every((t) => t.parked) ? (
           <button type="button" class="chip" onClick={() => { store.park(tasks.map((t) => t.id), false); done(); }}>↩ zurück in die Liste</button>
@@ -173,7 +179,7 @@ export function PickBar() {
           disabled={!n}
           onClick={() => {
             if (!sure) { setSure(true); return; }
-            for (const t of tasks) if (!t.smart) store.deleteTask(t.id);
+            for (const t of tasks) if (!t.smart) deleteTask(t.id);
             done();
           }}
         >{sure ? `${n} wirklich löschen?` : 'löschen'}</button>

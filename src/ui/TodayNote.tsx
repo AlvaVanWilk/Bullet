@@ -1,7 +1,7 @@
-// A post-it stuck on today: one task that might fit today (tapped, written in; or off to the beach chair),
-// and what has waited too long on someone (chase it today, let it wait on, or it
-// is back). Nothing is written into the day by itself; put away, it is gone until
-// tomorrow (on this device).
+// A post-it stuck on today: one task that might fit today (tapped, written in; or off to the
+// beach chair), on Mondays one that has rested there for a while, and what has waited too long
+// on someone (chase it today, let it wait on, or it is back). Nothing is written into the day by
+// itself; put away, the note is gone until tomorrow (on this device).
 
 import { entriesByTask, morningSuggestions, rested, waitingTooLong } from '../lib/logic';
 import { store } from '../store/store';
@@ -17,9 +17,10 @@ export function TodayNote(props: { today: string }) {
   // one task only, and once it is taken, no next one that day: one thing, not a list
   const ideas = dev.todayIdeaTaken === props.today ? [] : morningSuggestions(snap, props.today, 1, entriesByTask(snap.entries));
   const chase = waitingTooLong(snap, Math.max(now, Date.now())).slice(0, 3);
-  const back = rested(snap, props.today, Math.max(now, Date.now()));
+  const back = dev.restedAsked === props.today ? null : rested(snap, props.today, Math.max(now, Date.now()));
   if (!ideas.length && !chase.length && !back) return null;
   const close = () => device.set({ todayNoteClosed: props.today });
+  const answered = () => device.set({ restedAsked: props.today });
   return (
     <aside class="today-postit" aria-label="Für heute">
       <button type="button" class="today-postit-x" onClick={close} aria-label="weglegen (bis morgen)" title="weglegen (bis morgen)">×</button>
@@ -35,7 +36,7 @@ export function TodayNote(props: { today: string }) {
                 </button>
                 <small class="tp-why">{why}</small>
                 <span class="tp-acts">
-                  <button type="button" class="chip" onClick={() => { store.park([task.id], true); close(); }} title="raus aus der Liste, ohne Scham">⛱ in den Strandkorb</button>
+                  <button type="button" class="chip" onClick={() => { store.park([task.id], true); close(); }} title="aus der Liste nehmen, bis du sie zurückholst">⛱ in den Strandkorb</button>
                 </span>
               </li>
             ))}
@@ -50,8 +51,8 @@ export function TodayNote(props: { today: string }) {
               <span class="tp-text">{back.text}</span>
               <small class="tp-why">liegt seit einer Weile im Strandkorb</small>
               <span class="tp-acts">
-                <button type="button" class="chip" onClick={() => store.park([back.id], false)}>zurück in die Liste</button>
-                <button type="button" class="chip" onClick={() => store.parkStays(back.id)}>darf bleiben</button>
+                <button type="button" class="chip" onClick={() => { store.park([back.id], false); answered(); }}>zurück in die Liste</button>
+                <button type="button" class="chip" onClick={() => { store.parkStays(back.id); answered(); }}>darf bleiben</button>
               </span>
             </li>
           </ul>

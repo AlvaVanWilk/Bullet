@@ -4,16 +4,18 @@
 // open, write a new one).
 
 import type { ComponentChild } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { categoryColor } from '../lib/colors';
 import type { DayKey } from '../lib/dates';
-import { entriesByTask, isOpenToday, openSubtasks, type DayItem } from '../lib/logic';
+import { entriesByTask, isOpenToday, openSubtasks, type DayItem, type DayPart } from '../lib/logic';
 import type { Task } from '../lib/model';
 import { store } from '../store/store';
 import { clickSuppressed, startDrag } from './drag';
+import { atOnce } from './fields';
 import { Checkbox, ClipMark, hasClip, NoteMark, PendingWho, TaskText } from './ink';
 import { Lead } from './Projects';
 import { observable, ui, useObservable, useStore } from './state';
+import { NoteLine } from './Suggest';
 
 const openNote = (id: string, el: HTMLElement, day?: DayKey) =>
   ui.set({ postIt: { kind: 'task', id, day, rect: el.getBoundingClientRect() } });
@@ -47,21 +49,16 @@ export function setDayFold(key: string, open: boolean) {
  * itself (`placed`) stands among them as the row of the day (`render`), in its order.
  */
 export function SubtaskDayRows(props: {
-  subs: Task[];
+  parts: DayPart[];
   day: DayKey;
-  placed: DayItem[];
   render: (item: DayItem, unfold: boolean) => ComponentChild;
   /** folded out just now: the rows come out from under the task */
   unfold?: boolean;
 }) {
-  if (!props.subs.length && !props.placed.length) return null;
-  const rows = [...props.subs.map((t) => ({ t, item: null as DayItem | null })), ...props.placed.map((item) => ({ t: item.task, item }))]
-    .sort((a, b) => a.t.createdAt - b.t.createdAt || (a.t.id < b.t.id ? -1 : 1));
   return (
     <>
-      {rows.map(({ t, item }) => {
+      {props.parts.map(({ task: t, state, item }) => {
         if (item) return props.render(item, !!props.unfold);
-        const state = t.doneDay === props.day ? 'done' : t.pending ? 'pending' : 'open';
         return (
           <li key={t.id} class={`dtask sub st-${state} ${props.unfold ? 'unfold' : ''}`} data-item={t.id} data-note={t.note ? t.id : undefined}
  data-row={t.smart ? undefined : t.id}>
@@ -129,25 +126,13 @@ export function SubtaskSection(props: { task: Task; today: DayKey }) {
   const snap = useStore();
   const task = props.task;
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const latest = useRef(text);
-  latest.current = text;
-  const add = (value: string) => {
-    // the task as it is now (its project or category may have changed since the note opened)
-    const p = store.task(task.id);
-    if (!value.trim() || !p) return;
-    store.addTask(value, p.categoryId, { projectId: p.projectId ?? null, areaId: p.areaId ?? null, parentId: p.id });
-    setText('');
-  };
-  // as everywhere on the post-its, what was written counts when the note goes away
-  useEffect(() => () => add(latest.current), []);
   // a part of another task has no parts of its own (a link to a deleted task does not count)
-  if (task.parentId && store.task(task.parentId)) return null;
+  if (isPart(task)) return null;
   const subs = snap.tasks
     .filter((t) => !t.deleted && t.parentId === task.id)
     .sort((a, b) => Number(a.doneAt != null) - Number(b.doneAt != null) || a.createdAt - b.createdAt);
   if (!open && !subs.length) {
-    return <button type="button" class="pay-open" onClick={() => setOpen(true)}>☰ Unteraufgabe</button>;
+    return <button type="button" class="pay-open sub-open" onClick={() => atOnce(() => setOpen(true))}>☰ Unteraufgabe</button>;
   }
   return (
     <div class="sub-section">
@@ -172,27 +157,21 @@ export function SubtaskSection(props: { task: Task; today: DayKey }) {
           );
         })}
       </ul>
-      <input
-        class="prep-new"
-        value={text}
+      <NoteLine
+        line={`parts|${task.id}`}
+        autoFocus={open}
         placeholder="neue Unteraufgabe …"
-        enterKeyHint="enter"
-        autoComplete="off"
-        onInput={(e) => setText((e.target as HTMLInputElement).value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') { setText(''); (e.currentTarget as HTMLInputElement).blur(); return; }
-          if (e.key !== 'Enter' || e.isComposing) return;
-          e.preventDefault();
-          add(text);
+        label="neue Unteraufgabe"
+        onAdd={(text) => {
+          // the task as it is now (its project or category may have changed since the note opened)
+          const p = store.task(task.id);
+          if (p) store.addTask(text, p.categoryId, { projectId: p.projectId ?? null, areaId: p.areaId ?? null, parentId: p.id });
         }}
-        aria-label="neue Unteraufgabe"
       />
     </div>
   );
 }
 
-/** Whether a day shows the task on this day as its own line (written in, or as a deadline). */
-export function daySet(items: { task: Task }[]): Set<string> {
-  return new Set(items.map((i) => i.task.id));
-}
+/** Whether it is a part of another task (one level only: it has none itself). */
+export const isPart = (task: Task) => !!task.parentId && !!store.task(task.parentId);
 

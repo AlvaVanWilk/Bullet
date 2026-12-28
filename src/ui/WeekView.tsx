@@ -10,16 +10,17 @@ import {
   addDays, compareDays, isoWeek, mondayOf, shortWeekday, timeLabel, weekDays, weekRangeLabel, type DayKey,
 } from '../lib/dates';
 import {
-  DEADLINE_LEAVE_MS, dayItems, daySubtasks, entriesByTask, nestDayItems, hiddenKeys, openLinkCounts, specialLinkKey, specialsOn, todaySuggestions, visibleEvents,
+  DEADLINE_LEAVE_MS, dayItems, dayRows, entriesByTask, hiddenKeys, openLinkCounts, specialLinkKey, specialsOn, todaySuggestions, visibleEvents,
   weekDeadlines, weekSpecials, type DayItem,
 } from '../lib/logic';
-import type { CalEvent, Task } from '../lib/model';
+import type { CalEvent } from '../lib/model';
 import { store } from '../store/store';
 import { GRID } from './baseline';
 import { DayHeading } from './DayHeading';
 import { TodayNote } from './TodayNote';
 import { GiftSpot } from './Gift';
-import { RushBoxes } from './Rush';
+import { RushBoxes, RushDoneRow } from './Rush';
+import { dayFinished, foldRushDone } from '../lib/rush';
 import { reviewShows, WeekReview } from './Review';
 import { beyondContent, DecoLayer, onDecoMenu, onDecoPress } from './Deco';
 import { clickSuppressed, startDrag } from './drag';
@@ -29,9 +30,9 @@ import { ProjectIcon } from './ProjectIcon';
 import { allClean } from '../lib/chores';
 import { ChoreDayRows, ChoreExtraRows, CleanDoodle, SmartMark } from './Household';
 import { StatusNote } from './StatusNote';
-import { daySet, setDayFold, SubtaskDayRows, useDayFolds } from './Subtasks';
+import { setDayFold, SubtaskDayRows, useDayFolds } from './Subtasks';
 import { ui, useNow, useStore, useToday, useUi } from './state';
-import { movePick, SuggestList } from './Suggest';
+import { SuggestList, useOffers } from './Suggest';
 import { useWeekEvents } from './useEvents';
 
 /** How far ahead the weeks can be looked at. */
@@ -128,6 +129,17 @@ function WeekHead(props: { monday: DayKey; today: DayKey; events: CalEvent[]; no
   });
   const special = props.monday === mondayOf(props.today) ? props.today : props.monday;
   const prep = openLinkCounts(snap);
+  const termineRef = useScrollHint();
+  const deadlinesRef = useScrollHint();
+  const besonderesRef = useScrollHint();
+  // the appointments start with the next one to come (those over stand above it)
+  const coming = termine.find((e) => !eventIsPast(e, now))?.id;
+  useLayoutEffect(() => {
+    const ul = termineRef.current;
+    const box = ul?.closest<HTMLElement>('.handbox-body');
+    const first = ul?.querySelector<HTMLElement>('li:not(.past)');
+    if (box && ul) box.scrollTop = first ? first.offsetTop - ul.offsetTop : 0;
+  }, [props.monday, coming, termine.length]);
 
   return (
     <header class="week-head" data-deco-anchor={`week|${props.monday}`}>
@@ -163,7 +175,7 @@ function WeekHead(props: { monday: DayKey; today: DayKey; events: CalEvent[]; no
       </div>
       <div class="week-boxes">
         <HandBox class="wbox" seed={`termine${props.monday}`} title="Termine">
-          <ul class="wlist clean">
+          <ul class="wlist clean" ref={termineRef}>
             {termine.map((ev) => (
               <li key={ev.id} class={`ev ${eventIsPast(ev, now) ? 'past' : ''}`} onClick={(e) => openEvent(ev, e)}>
                 <span class="wd">{weekdaySpan(ev)}</span>
@@ -176,7 +188,7 @@ function WeekHead(props: { monday: DayKey; today: DayKey; events: CalEvent[]; no
           </ul>
         </HandBox>
         <HandBox class="wbox" seed={`deadlines${props.monday}`} title="Deadlines">
-          <ul class="wlist hand">
+          <ul class="wlist hand" ref={deadlinesRef}>
             {deadlines.map(({ task, mark }) => (
               <li
                 key={task.id}
@@ -211,7 +223,7 @@ function WeekHead(props: { monday: DayKey; today: DayKey; events: CalEvent[]; no
             >+</button>
           }
         >
-          <ul class="wlist hand">
+          <ul class="wlist hand" ref={besonderesRef}>
             {besondere.map((ev) => (
               <li key={ev.id} class={`ev ${eventIsPast(ev, now) ? 'past' : ''}`} onClick={(e) => openEvent(ev, e)}>
                 <span class="wd">{weekdaySpan(ev)}</span>
@@ -237,6 +249,27 @@ function WeekHead(props: { monday: DayKey; today: DayKey; events: CalEvent[]; no
       <DecoLayer anchor={`week|${props.monday}`} />
     </header>
   );
+}
+
+/** A box of the head with more in it than fits: the writing fades out where it goes on. */
+function useScrollHint() {
+  const ref = useRef<HTMLUListElement>(null);
+  const mark = () => {
+    const box = ref.current?.closest<HTMLElement>('.handbox-body');
+    if (!box) return;
+    box.classList.toggle('more-up', box.scrollTop > 4);
+    box.classList.toggle('more-down', box.scrollHeight - box.clientHeight - box.scrollTop > 4);
+  };
+  useLayoutEffect(mark);
+  useEffect(() => {
+    const box = ref.current?.closest<HTMLElement>('.handbox-body');
+    if (!box) return;
+    const watch = new ResizeObserver(mark);
+    watch.observe(box);
+    box.addEventListener('scroll', mark, { passive: true });
+    return () => { watch.disconnect(); box.removeEventListener('scroll', mark); };
+  }, []);
+  return ref;
 }
 
 function openEvent(ev: CalEvent, e: MouseEvent) {
@@ -281,17 +314,18 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
   const specials = specialsOn(snap.specials, props.day);
   const special = props.events.filter((e) => e.kind === 'besonderes');
   const termine = props.events.filter((e) => e.kind === 'termin');
-  const inDay = daySet(props.items);
   const list = useRef<HTMLUListElement>(null);
   useSlideUnder(list);
   const folds = useDayFolds();
-  const rows = nestDayItems(snap, props.items).map(({ item, subs }) => {
-    const key = `${props.day}|${item.task.id}`;
-    const loose = item.task.smart ? [] : daySubtasks(snap, item.task.id, props.day, props.today, inDay);
-    return { item, placed: subs, loose, key, open: !folds.folded.has(key) };
+  const rows = dayRows(snap, props.day, props.today, props.items).map((row) => {
+    const key = `${props.day}|${row.item.task.id}`;
+    return { ...row, key, open: !folds.folded.has(key) };
   });
+  // ticked in a final spurt: one line per project, folded out when asked
+  const rush = foldRushDone(snap, props.day, rows);
   // a subtask dragged in under a task folded away: folded out once, so it is seen arriving
-  const fresh = rows.flatMap((r) => r.placed.filter((i) => i.entry && store.isFresh(i.entry.id)).map((i) => ({ id: i.entry!.id, key: r.key, open: r.open })));
+  const fresh = rows.flatMap((r) => r.parts.flatMap(({ item }) =>
+    (item?.entry && store.isFresh(item.entry.id) ? [{ id: item.entry.id, key: r.key, open: r.open }] : [])));
   useEffect(() => {
     for (const f of fresh) {
       if (arrived.has(f.id)) continue;
@@ -299,6 +333,28 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
       if (!f.open) setDayFold(f.key, true);
     }
   }, [fresh.map((f) => f.id).join()]);
+
+  const dayRow = ({ item, parts, key, open }: (typeof rows)[number]) => (
+    <Fragment key={item.key}>
+      <DayTaskRow
+        item={item}
+        day={props.day}
+        today={props.today}
+        fold={parts.length ? { count: parts.length, open, key } : undefined}
+      />
+      {/* its subtasks under it, each with a box of its own (one written into the day itself too); the triangle folds them away */}
+      {/* the smart task: the chores planned for the day under it */}
+      {item.task.smart === 'haushalt' && <ChoreDayRows day={props.day} today={props.today} />}
+      {open && !item.task.smart && (
+        <SubtaskDayRows
+          parts={parts}
+          day={props.day}
+          unfold={folds.opened === key}
+          render={(sub, unfold) => <DayTaskRow key={sub.key} item={sub} day={props.day} today={props.today} sub unfold={unfold} />}
+        />
+      )}
+    </Fragment>
+  );
 
   return (
     <section
@@ -316,7 +372,7 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
         onClick={(e) => ui.set({ postIt: { kind: 'day', day: props.day, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() } })}
         onKeyDown={(e) => { if (e.key === 'Enter') ui.set({ postIt: { kind: 'day', day: props.day, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() } }); }}
       >
-        <DayHeading day={props.day} isToday={isToday} settings={snap.settings} allDone={isToday && dayAllDone(props.items)} />
+        <DayHeading day={props.day} isToday={isToday} settings={snap.settings} allDone={isToday && dayFinished(snap, rows)} />
       </div>
       {isToday && <TodayNote today={props.today} />}
       {isToday && <GiftSpot today={props.today} />}
@@ -339,27 +395,9 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
         </ul>
       )}
       <ul class="day-tasks" ref={list}>
-        {rows.map(({ item, placed, loose, key, open }) => (
-          <Fragment key={item.key}>
-            <DayTaskRow
-              item={item}
-              day={props.day}
-              today={props.today}
-              fold={placed.length + loose.length ? { count: placed.length + loose.length, open, key } : undefined}
-            />
-            {/* its subtasks under it, each with a box of its own (one written into the day itself too); the triangle folds them away */}
-            {/* the smart task: the chores planned for the day under it */}
-            {item.task.smart === 'haushalt' && <ChoreDayRows day={props.day} today={props.today} />}
-            {open && !item.task.smart && (
-              <SubtaskDayRows
-                subs={loose}
-                day={props.day}
-                placed={placed}
-                unfold={folds.opened === key}
-                render={(sub, unfold) => <DayTaskRow key={sub.key} item={sub} day={props.day} today={props.today} sub unfold={unfold} />}
-              />
-            )}
-          </Fragment>
+        {rush.rows.map(dayRow)}
+        {rush.groups.map((g) => (
+          <RushDoneRow key={`rush-${g.project.id}`} project={g.project} count={g.count}>{() => g.rows.map(dayRow)}</RushDoneRow>
         ))}
         <ChoreExtraRows day={props.day} today={props.today} />
       </ul>
@@ -373,51 +411,28 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
 /** The dashed line under today: a task is written here (and so into the master list), or dragged here from the list. */
 function TodayLine(props: { day: DayKey }) {
   const snap = useStore();
-  const [text, setText] = useState('');
-  const [pick, setPick] = useState(-1);
-  // few, so they fit above the keyboard
-  const found = todaySuggestions(snap, props.day, text, Date.now(), 3);
-  const done = () => { setText(''); setPick(-1); };
-  const create = () => { if (store.addTaskOn(text, props.day)) done(); };
-  const take = (t: Task) => { store.addEntry(t.id, props.day); done(); };
+  const { on, offers, enter } = useOffers({
+    line: 'today',
+    // begun and not entered, it still stands there after a look at another page, and after midnight
+    stays: true,
+    onAdd: (text) => store.addTaskOn(text, props.day),
+    // few, so they fit above the keyboard
+    find: (text) => todaySuggestions(snap, props.day, text, Date.now(), 3),
+    onTake: (t) => store.addEntry(t.id, props.day),
+  });
 
   return (
     <div class="today-write">
-      <form
-        class="drop-hint today-line"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (pick >= 0 && found[pick]) take(found[pick]);
-          else create();
-        }}
-      >
+      <form class="drop-hint today-line" onSubmit={(e) => { e.preventDefault(); enter(); }}>
         <span class="new-line-mark" aria-hidden="true">+</span>
         <input
-          value={text}
-          placeholder={narrow() ? 'Aufgabe für heute …' : 'Aufgabe für heute schreiben oder aus der Liste hierher ziehen'}
-          enterKeyHint="enter"
-          autoComplete="off"
-          autoCorrect="on"
-          spellcheck={true}
-          onInput={(e) => { setText((e.target as HTMLInputElement).value); setPick(-1); }}
-          onKeyDown={(e) => {
-            if (movePick(e, found.length, setPick)) return;
-            // Esc: leave the line (what was typed goes)
-            if (e.key === 'Escape') { done(); (e.currentTarget as HTMLInputElement).blur(); }
-          }}
+          {...on}
+          placeholder={narrow() ? 'Aufgabe für heute …' : 'Aufgabe für heute schreiben oder hierher ziehen'}
           onFocus={(e) => roomBelow(e.currentTarget)}
           aria-label="Aufgabe für heute"
         />
       </form>
-      <SuggestList
-        class="inline compact"
-        text={text}
-        found={found}
-        pick={pick}
-        head="schon in der Liste – antippen zum Hineinschreiben:"
-        onNew={create}
-        onTake={take}
-      />
+      <SuggestList {...offers} class="inline compact" head="in der Liste – antippen zum Hineinschreiben:" />
     </div>
   );
 }
@@ -444,7 +459,10 @@ function roomBelow(input: HTMLElement) {
     if (short > 0 && room > 0) box.scrollTop += Math.min(short, room);
   };
   fit();
-  window.visualViewport?.addEventListener('resize', fit, { once: true });
+  // while the keyboard comes up; later the page stays where it is moved to
+  const vv = window.visualViewport;
+  vv?.addEventListener('resize', fit);
+  setTimeout(() => vv?.removeEventListener('resize', fit), 1200);
 }
 
 function startOnDay(ev: CalEvent, day: DayKey): string {
@@ -504,10 +522,7 @@ function DayTaskRow(props: {
   const draggable = past && task.doneAt == null;
   const smart = task.smart === 'haushalt';
   // nothing was due when the smart task planned the day: a little sparkle instead
-  const clean = smart && (() => {
-    const cd = store.choreDay(props.day);
-    return allClean(cd);
-  })();
+  const clean = smart && allClean(store.choreDay(props.day));
 
   return (
     <li
@@ -568,7 +583,3 @@ function DayTaskRow(props: {
   );
 }
 
-/** Everything that stood open in the day is done (and something was): the day is "geschafft". */
-function dayAllDone(items: DayItem[]): boolean {
-  return items.some((i) => i.state === 'done') && !items.some((i) => i.state === 'open');
-}

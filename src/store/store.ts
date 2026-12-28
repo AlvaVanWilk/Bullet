@@ -6,7 +6,7 @@ import { compareDays, dayKey, type DayKey } from '../lib/dates';
 import { newId, stableId } from '../lib/ids';
 import { readBang } from '../lib/bang';
 import { nextFreeColor, PROJECT_COLORS, projectInk } from '../lib/colors';
-import { canBeSubtask, deadlineFor, isWaiting, wouldLoop, type Snapshot } from '../lib/logic';
+import { canBeSubtask, deadlineFor, isWaiting, specialLinkKey, wouldLoop, type Snapshot } from '../lib/logic';
 import { milestone, reachedOnChore, reachedOnDone, reachedOnLift, reachedOnNewDay, reachedOnProject, type Reached } from '../lib/milestones';
 import {
   DEFAULT_SETTINGS, SETTINGS_ID,
@@ -15,7 +15,7 @@ import {
 } from '../lib/model';
 import { choreDayId, choreDayView, choreTickId, dayBudget, dueChores, planChores, shareOf, urgency } from '../lib/chores';
 import { doneInTime, giftLocked, nextSpecial } from '../lib/gifts';
-import { rankForNew, rushQueue } from '../lib/rush';
+import { rankForNew, rushOfEntry, rushQueue } from '../lib/rush';
 import { STORAGE_PREFIX } from '../stage';
 import { isNewer } from './merge';
 
@@ -41,6 +41,12 @@ export const CHORE_TASK_ID = 'haushalt';
 export const entryId = (taskId: string, day: DayKey) => stableId('e', `${taskId}|${day}`);
 
 type Effect = { kind: 'done'; taskId: string } | { kind: 'written'; id: string };
+
+/** The sets of a time summed up: the heaviest weight, the most repetitions at it, how many. */
+function summed(rows: NonNullable<Lift['rows']>): Pick<Lift, 'rows' | 'weight' | 'reps' | 'sets'> {
+  const weight = Math.max(...rows.map((x) => x.w));
+  return { weight, reps: Math.max(...rows.filter((x) => x.w === weight).map((x) => x.r)), sets: rows.length, rows };
+}
 
 let idb: ReturnType<typeof createStore> | null = null;
 function db() {
@@ -286,7 +292,16 @@ export class Store {
         byParent: null,
       });
     }
+    if (clean) this.rememberWho(clean);
     this.changed(true);
+  }
+
+  /** A name once written is offered again, also when nothing waits on it any more. */
+  private rememberWho(who: string) {
+    const known = this.settings.waitedOn ?? [];
+    const same = (n: string) => n.toLowerCase() === who.toLowerCase();
+    if (known[0] && same(known[0])) return;
+    this.updateSettings({ waitedOn: [who, ...known.filter((n) => !same(n))].slice(0, 12) });
   }
 
   /**
@@ -528,10 +543,43 @@ export class Store {
     const there = [...this.records.values()].some((r) => r.type === 'entry' && !r.deleted && r.taskId === taskId && r.day === day);
     if (!there) {
       const entry: Entry = { id: entryId(taskId, day), type: 'entry', updatedAt: 0, taskId, day, createdAt: this.now(), retro: true };
+      const project = this.project(task.projectId);
+      if (project?.rush) entry.rush = project.id;
       this.put(entry);
       this.markFresh(entry.id);
     }
     this.toggleDone(taskId, day);
+  }
+
+  /**
+   * Done, but on another day than it says: it stands ticked in that day instead. The day it
+   * was written into by hand keeps it (the original always stays), one written in only as
+   * done lets go of it. When it was ticked (`doneAt`) stays, so the lists do not change.
+   */
+  changeDoneDay(taskId: string, day: DayKey) {
+    const task = this.task(taskId);
+    const from = task?.doneDay;
+    if (!task || task.doneAt == null || !from || from === day || compareDays(day, this.today()) > 0) return;
+    const entries = [...this.records.values()].filter((r): r is Entry => r.type === 'entry' && !r.deleted);
+    const inDay = (id: string, d: DayKey) => entries.find((e) => e.taskId === id && e.day === d);
+    const old = inDay(taskId, from);
+    const rush = old ? rushOfEntry(old, task) : null;
+    const writeIn = (id: string, d: DayKey, spurt: string | null) => {
+      if (inDay(id, d)) return;
+      const entry: Entry = { id: entryId(id, d), type: 'entry', updatedAt: 0, taskId: id, day: d, createdAt: this.now(), retro: true };
+      if (spurt) entry.rush = spurt;
+      this.put(entry);
+    };
+    for (const t of [...this.records.values()]) {
+      if (t.type !== 'task' || t.deleted || t.parentId !== taskId || t.doneDay !== from) continue;
+      // done together with it: goes along; ticked by itself there: stays seen in that day
+      if (t.byParent?.was === 'done' && t.byParent.at === task.doneAt) this.put({ ...t, doneDay: day });
+      else if (old?.retro) writeIn(t.id, from, rush);
+    }
+    if (old?.retro) this.put({ ...old, deleted: true });
+    writeIn(taskId, day, rush);
+    this.put({ ...task, doneDay: day });
+    this.changed(true);
   }
 
   /** A task written straight into a day: it is a new task of the master list, standing in that day. */
@@ -763,7 +811,8 @@ export class Store {
     const cd = { ...(this.choreDayRecord(day) ?? this.emptyChoreDay(day)), ...patch };
     const snap = this.snapshot();
     const keep = (view?.items ?? []).filter((i) => i.done);
-    const items = planChores(snap.chores, day, dayBudget(snap.settings, day, cd), keep, cd.skipped ?? []);
+    const besides = (view?.extra ?? []).map((i) => i.choreId);
+    const items = planChores(snap.chores, day, dayBudget(snap.settings, day, cd), keep, [...(cd.skipped ?? []), ...besides]);
     this.putPlan(cd, items, patch);
   }
 
@@ -985,7 +1034,6 @@ export class Store {
     return r?.type === 'thread' && !r.deleted;
   }
 
-  /** The thread between two (the same on every device, whichever end was first). */
   // --- training ---------------------------------------------------------------------------
 
   exercise(id: string): Exercise | undefined {
@@ -1044,11 +1092,9 @@ export class Store {
     if (!this.exercise(exerciseId) || !Number.isFinite(w) || !(r > 0)) return null;
     const had = liftId ? this.records.get(liftId) : undefined;
     const base = had?.type === 'lift' && !had.deleted ? had : null;
-    const rows = [...(base?.rows ?? []), { w: Math.round(w * 100) / 100, r: Math.round(r) }];
-    const top = Math.max(...rows.map((x) => x.w));
     const lift: Lift = {
       ...(base ?? { id: newId(), type: 'lift' as const, updatedAt: 0, exerciseId, day, createdAt: this.now() }),
-      weight: top, reps: Math.max(...rows.filter((x) => x.w === top).map((x) => x.r)), sets: rows.length, rows,
+      ...summed([...(base?.rows ?? []), { w: Math.round(w * 100) / 100, r: Math.round(r) }]),
     };
     this.put(lift);
     if (!base) this.markFresh(lift.id);
@@ -1063,12 +1109,21 @@ export class Store {
     if (r?.type !== 'lift' || r.deleted || !r.rows) return;
     const rows = r.rows.filter((_, i) => i !== index);
     if (!rows.length) { this.deleteLift(liftId); return; }
-    const top = Math.max(...rows.map((x) => x.w));
-    this.put({ ...r, rows, weight: top, reps: Math.max(...rows.filter((x) => x.w === top).map((x) => x.r)), sets: rows.length });
+    this.put({ ...r, ...summed(rows) });
     this.changed(true);
   }
 
-  /** A time put right (a typo): only that one changes. */
+  /** One set of a time put right. */
+  changeSet(liftId: string, index: number, patch: Partial<{ w: number; r: number }>) {
+    const l = this.records.get(liftId);
+    if (l?.type !== 'lift' || l.deleted || !l.rows?.[index]) return;
+    const row = { ...l.rows[index], ...patch };
+    if (!Number.isFinite(row.w) || !(row.r > 0)) return;
+    this.put({ ...l, ...summed(l.rows.map((x, i) => (i === index ? { w: Math.round(row.w * 100) / 100, r: Math.round(row.r) } : x))) });
+    this.changed(true);
+  }
+
+  /** A time put right (a typo): only that one changes (its sets one by one: changeSet). */
   updateLift(id: string, patch: Partial<Pick<Lift, 'weight' | 'reps' | 'sets' | 'day'>>) {
     const r = this.records.get(id);
     if (r?.type !== 'lift' || r.deleted) return;
@@ -1135,6 +1190,7 @@ export class Store {
     return giftLocked(this.snapshot(), taskId, this.now());
   }
 
+  /** The thread between two (the same on every device, whichever end was first). */
   threadId(projectId: string, a: string, b: string): string {
     const [x, y] = a < b ? [a, b] : [b, a];
     return stableId('th', `${projectId}|${x}|${y}`);
@@ -1226,7 +1282,20 @@ export class Store {
   updateSpecial(id: string, patch: Partial<Pick<Special, 'text' | 'date' | 'yearly'>>) {
     const r = this.records.get(id);
     if (r?.type !== 'special' || r.deleted) return;
-    this.put({ ...r, ...patch });
+    const next = { ...r, ...patch };
+    this.put(next);
+    // the tasks that prepare it go along: they carry its name, and its new day (as their
+    // deadline, too, if they have none of their own)
+    for (const t of [...this.records.values()]) {
+      if (t.type !== 'task' || t.deleted || !t.link?.key.startsWith(specialLinkKey(id, ''))) continue;
+      const was = t.link.day;
+      const day = next.date === r.date ? was : r.yearly ? was.slice(0, 4) + next.date.slice(4) : next.date;
+      this.put({
+        ...t,
+        link: { key: specialLinkKey(id, day), title: next.text, day },
+        ...(t.doneAt == null && t.deadline === was ? { deadline: day } : {}),
+      });
+    }
     this.changed(true);
   }
 

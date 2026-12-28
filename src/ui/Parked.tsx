@@ -6,6 +6,7 @@
 
 import { useRef } from 'preact/hooks';
 import { categoryColor } from '../lib/colors';
+import { dayKey } from '../lib/dates';
 import { parkedTasks } from '../lib/logic';
 import type { Task } from '../lib/model';
 import { store } from '../store/store';
@@ -13,7 +14,6 @@ import { useGridRows } from './gridRows';
 import { ClipMark, hasClip, NoteMark, TaskText } from './ink';
 import { Lead } from './Projects';
 import { ui, useStore, useToday } from './state';
-import { dayKey } from '../lib/dates';
 
 /** A beach chair, drawn with a fine pen: the hood with its stripes, the wicker basket, the feet. */
 export function BeachChairIcon(props: { size?: number }) {
@@ -55,14 +55,14 @@ export function ParkedView() {
       </header>
       <div class="arch-page paper" data-paper={snap.settings.paperMain} data-scroll>
         <p class="arch-count">
-          Hier machen Aufgaben Pause. Sie sind nicht vergessen, nur gerade nicht dran – und kommen zurück in die Liste, wann du willst.
+          Hier machen Aufgaben Pause. Sie kommen zurück in die Liste, wann du willst.
         </p>
         {tasks.length > 0 ? (
           <ul class="task-list parked-list" ref={listRef}>
             {tasks.map((t) => <ParkedRow key={t.id} task={t} today={today} />)}
           </ul>
         ) : (
-          <p class="cat-hint">Der Strandkorb ist leer. Wird dir eine Aufgabe in der Liste zu schwer, im Post-it „⛱ in den Strandkorb“ antippen.</p>
+          <p class="cat-hint">Der Strandkorb ist leer. Soll eine Aufgabe Pause machen: im Post-it „⛱ in den Strandkorb“ antippen.</p>
         )}
       </div>
     </div>
@@ -84,13 +84,15 @@ function ParkedRow(props: { task: Task; today: string }) {
       <TaskText text={t.text} color={color?.ink} fresh={store.isFresh(t.id)} />
       {t.note && <NoteMark />}
       {hasClip(t) && <ClipMark />}
-      <span class="arch-date">{since(t.parked!, props.today)}</span>
-      <button
-        type="button"
-        class="chip park-back"
-        onClick={(e) => { e.stopPropagation(); store.park([t.id], false); }}
-        title="zurück in die Liste"
-      >↩ zurück</button>
+      <span class="park-side">
+        <span class="arch-date">{since(t.parked!, props.today)}</span>
+        <button
+          type="button"
+          class="chip park-back"
+          onClick={(e) => { e.stopPropagation(); store.park([t.id], false); }}
+          title="zurück in die Liste"
+        >↩ zurück</button>
+      </span>
     </li>
   );
 }

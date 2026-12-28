@@ -40,7 +40,7 @@ export function WaitingView() {
               key={g.who.toLowerCase()}
               class="waiting-box"
               seed={g.who.toLowerCase()}
-              title={<span class="waiting-who">{g.who}<span class="area-count">{g.tasks.length}</span></span>}
+              title={<span class="waiting-who"><span class="box-name">{g.who}</span><span class="area-count">{g.tasks.length}</span></span>}
               action={<ShareButton what={{ kind: 'waiting', who: g.who }} />}
             >
               <WaitingList tasks={g.tasks} today={today} />

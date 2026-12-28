@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaRows, dayItems, masterRows, openSubtasks, pendingGroups, pendingNames, projectAreas, subtaskRows } from '../../src/lib/logic';
+import { areaRows, dayItems, masterRows, openSubtasks, pendingGroups, pendingNames, projectAreas, specialLinkKey, standsToday, subtaskRows } from '../../src/lib/logic';
 import { Store } from '../../src/store/store';
 
 function makeStore() {
@@ -296,6 +296,34 @@ describe('hiding appointments', () => {
     expect(s.snapshot().entries.filter((e) => !e.deleted).map((e) => e.day)).toEqual(['2026-10-09']);
   });
 
+  it('changes afterwards on which day a task was done', () => {
+    const s = makeStore();
+    s.today = () => '2026-10-10';
+    const days = (id: string) => s.snapshot().entries.filter((e) => !e.deleted && e.taskId === id).map((e) => [e.day, !!e.retro]).sort();
+    const t = s.addTaskOn('Brief einwerfen', '2026-10-10')!;
+    const part = s.addTask('Marke kaufen', null, { parentId: t.id })!;
+    s.toggleDone(t.id, '2026-10-10');
+    s.settleSubtasks(t.id, [{ id: part.id, choice: 'done' }], '');
+    const at = s.task(t.id)!.doneAt;
+    s.changeDoneDay(t.id, '2026-10-08');
+    // written into today by hand, so it stays there, too; its part went along
+    expect(s.task(t.id)).toMatchObject({ doneDay: '2026-10-08', doneAt: at });
+    expect(s.task(part.id)!.doneDay).toBe('2026-10-08');
+    expect(days(t.id)).toEqual([['2026-10-08', true], ['2026-10-10', false]]);
+    // on again: the day it was only written into as done lets go of it
+    s.changeDoneDay(t.id, '2026-10-09');
+    expect(days(t.id)).toEqual([['2026-10-09', true], ['2026-10-10', false]]);
+    // never in the future
+    s.changeDoneDay(t.id, '2026-10-11');
+    expect(s.task(t.id)!.doneDay).toBe('2026-10-09');
+    // back to where it stood
+    s.changeDoneDay(t.id, '2026-10-10');
+    expect(days(t.id)).toEqual([['2026-10-10', false]]);
+    // opened again, its part opens with it
+    s.toggleDone(t.id, '2026-10-10');
+    expect(s.task(part.id)!.doneAt).toBeNull();
+  });
+
   it('gives a project areas: boxes in an order of their own; tasks go with their area, follow-ups with their mother', () => {
     const s = makeStore();
     const p = s.addProject('App')!;
@@ -480,6 +508,44 @@ describe('hiding appointments', () => {
     // taken out of the day, it is gone there
     a.removeEntry(lines[0].entry!.id);
     expect(dayItems(a.snapshot(), '2026-10-14', '2026-10-14').filter((i) => i.task.id === task.id)).toHaveLength(0);
+  });
+  it('keeps offering a name once waited on, the latest first, also when nothing waits on it any more', () => {
+    const s = makeStore();
+    const a = s.addTask('Wunschzettel')!;
+    const b = s.addTask('Angebot')!;
+    s.setPending([a.id], 'Lena');
+    s.setPending([b.id], 'Hausverwaltung');
+    expect(pendingNames(s.snapshot())).toEqual(['Hausverwaltung', 'Lena']);
+    s.setDone(b.id, true);
+    s.setPending([a.id], null);
+    expect(pendingNames(s.snapshot())).toEqual(['Hausverwaltung', 'Lena']);
+    // written another way it is still the same person, now first
+    s.setPending([a.id], 'lena');
+    expect(pendingNames(s.snapshot())).toEqual(['lena', 'Hausverwaltung']);
+  });
+  it('moves what prepares a day along when the day is moved, but not a deadline of its own', () => {
+    const s = makeStore();
+    const party = s.addSpecial('Geburtstag Lisa', '2026-10-24', true)!;
+    const link = { key: specialLinkKey(party.id, '2026-10-24'), title: 'Geburtstag Lisa', day: '2026-10-24' };
+    const cake = s.addTask('Kuchen backen', null, { link, deadline: '2026-10-24' })!;
+    const gift = s.addTask('Geschenk besorgen', null, { link, deadline: '2026-10-20' })!;
+    s.updateSpecial(party.id, { date: '2026-10-25', text: 'Lisa wird 40' });
+    const now = { key: specialLinkKey(party.id, '2026-10-25'), title: 'Lisa wird 40', day: '2026-10-25' };
+    expect(s.task(cake.id)).toMatchObject({ link: now, deadline: '2026-10-25' });
+    expect(s.task(gift.id)).toMatchObject({ link: now, deadline: '2026-10-20' });
+  });
+  it('counts a part of a task that stands in today as standing there, too', () => {
+    const s = makeStore();
+    const today = '2026-10-14';
+    const party = s.addTask('Fest planen')!;
+    const cake = s.addTask('Kuchen backen', null, { parentId: party.id })!;
+    const other = s.addTask('Brot kaufen')!;
+    const inToday = () => { const f = standsToday(s.snapshot(), today); return [party, cake, other].filter((t) => f(s.task(t.id)!)).map((t) => t.text); };
+    expect(inToday()).toEqual([]);
+    s.addEntry(party.id, today);
+    expect(inToday()).toEqual(['Fest planen', 'Kuchen backen']);
+    s.setDone(cake.id, true);
+    expect(inToday()).toEqual(['Fest planen']);
   });
 });
 

@@ -48,7 +48,7 @@ export function ArchiveView() {
             value={q.text}
             placeholder="suchen …"
             onInput={(e) => set({ text: (e.target as HTMLInputElement).value })}
-            onKeyDown={(e) => { if (e.key === 'Escape') { set({ text: '' }); (e.currentTarget as HTMLInputElement).blur(); } }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); set({ text: '' }); e.currentTarget.blur(); } }}
             aria-label="Im Archiv suchen: Wörter, Notizen, Kategorien oder ein Datum"
           />
           {q.text && <button type="button" class="arch-clear" onClick={() => set({ text: '' })} aria-label="Suche leeren">×</button>}
@@ -116,7 +116,7 @@ export function ArchiveView() {
         {tasks.length > shown && (
           <button type="button" class="note-btn" onClick={() => setShown(shown + PAGE)}>mehr zeigen</button>
         )}
-        {!tasks.length && <p class="arch-count">{q.text || filtered ? 'Nichts gefunden.' : 'Noch nichts erledigt.'}</p>}
+        {!tasks.length && <p class="arch-count">{q.text || filtered ? 'Nichts gefunden.' : 'Keine erledigten Aufgaben.'}</p>}
       </div>
     </div>
   );

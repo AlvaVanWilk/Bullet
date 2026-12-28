@@ -73,7 +73,7 @@
 }
 .fan-disc.kind { width: 64px; height: 64px; margin: -32px 0 0 -32px; }
 .fan-disc.kind svg { width: 36px; height: 36px; }
-.fan-disc.piece { width: 84px; height: 84px; margin: -42px 0 0 -42px; }
+.fan-disc.piece { width: calc(2 * var(--r)); height: calc(2 * var(--r)); margin: calc(-1 * var(--r)) 0 0 calc(-1 * var(--r)); }
 .fan-disc.piece .deco-art { overflow: visible; }
 .fan-disc.piece .deco-stempel { mix-blend-mode: multiply; }
 .fan-disc.on { box-shadow: 0 0 0 2.5px var(--ink), 0 6px 14px rgba(40, 30, 15, 0.25); }

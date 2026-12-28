@@ -13,7 +13,8 @@ import { STAGE } from '../stage';
 import { readLocal, writeLocal } from '../store/local';
 import { store } from '../store/store';
 import { DayHeading } from './DayHeading';
-import { ui, useStore, useToday, useUi } from './state';
+import { writeAll } from './fields';
+import { ui, useEsc, useStore, useToday, useUi } from './state';
 import { useGoogleStatus, useServerState } from './useEvents';
 
 function Choice<T extends string>(props: { value: T; options: [T, string][]; onChange: (v: T) => void; class?: string }) {
@@ -68,11 +69,7 @@ function SettingsPanel(props: { close: () => void }) {
   const move = useMovable();
   const s = snap.settings;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.close(); };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, []);
+  useEsc(props.close);
 
   return (
     <div
@@ -327,12 +324,15 @@ function CalendarTab(props: { s: Settings }) {
   const server = useServerState();
   const google = useGoogleStatus();
   const [calendars, setCalendars] = useState<GoogleCalendar[]>(cachedCalendars());
+  const [loading, setLoading] = useState<'yes' | 'no' | 'failed'>('yes');
   const hides = snap.hides.filter((h) => !h.deleted).sort((a, b) => b.createdAt - a.createdAt);
 
-  useEffect(() => {
-    if (server.mode !== 'signedIn') return;
-    loadCalendars().then(setCalendars).catch(() => { /* keep the cached list */ });
-  }, [server.mode]);
+  const load = () => {
+    setLoading('yes');
+    // (failed: the list from the last time stays)
+    loadCalendars().then((list) => { setCalendars(list); setLoading('no'); }, () => setLoading('failed'));
+  };
+  useEffect(() => { if (server.mode === 'signedIn') load(); }, [server.mode]);
 
   return (
     <>
@@ -363,7 +363,11 @@ function CalendarTab(props: { s: Settings }) {
                     )}
                 </li>
               ))}
-              {!calendars.length && <li class="set-note">Kalender werden geladen …</li>}
+              {!calendars.length && loading === 'yes' && <li class="set-note">Kalender werden geladen …</li>}
+              {!calendars.length && loading === 'no' && <li class="set-note">Keine Kalender gefunden.</li>}
+              {loading === 'failed' && (
+                <li class="set-note">Google ist gerade nicht erreichbar. <button type="button" class="link" onClick={load}>noch einmal</button></li>
+              )}
             </ul>
           </>
         )}
@@ -412,7 +416,7 @@ function AccountTab(props: { close: () => void }) {
         ? (
           <Field label="Angemeldet">
             <div class="set-row"><span class="cal-name">{server.user.email}</span>
-              <button type="button" class="note-btn" onClick={() => { props.close(); void signOut(); }}>abmelden</button>
+              <button type="button" class="note-btn" onClick={() => { writeAll(); props.close(); void signOut(); }}>abmelden</button>
             </div>
           </Field>
         )
@@ -542,7 +546,7 @@ function FamilySection() {
       return true;
     } catch (err) {
       setProblem(err instanceof ApiError && err.code === 'email'
-        ? 'Das sieht nicht nach einer E-Mail-Adresse aus.'
+        ? 'Bitte eine vollständige E-Mail-Adresse eingeben.'
         : 'Gerade nicht erreichbar. Bitte später noch einmal.');
       return false;
     }

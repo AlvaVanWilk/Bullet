@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Task } from '../lib/model';
 import { addPhoto, photoBlob, removePhoto } from '../photos';
-import { ui, useUi } from './state';
+import { ui, useEsc, useUi } from './state';
 
 /** An address for showing the photo; undefined while loading, null if it cannot be had. */
 export function usePhotoUrl(id: string): string | null | undefined {
@@ -91,11 +91,7 @@ function Viewer(props: { taskId: string; id: string }) {
   const [sure, setSure] = useState(false);
   const close = () => ui.set({ photo: null });
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, []);
+  useEsc(close);
 
   return (
     <div class="photo-viewer" role="dialog" aria-label="Foto">

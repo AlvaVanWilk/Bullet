@@ -3,12 +3,16 @@
 // it is struck through for a moment and the next one moves up. On the project page
 // (and its slip) the spurt is begun, moved on or ended.
 
-import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { addDays, parseDay, shortWeekday, type DayKey } from '../lib/dates';
 import { projectInk } from '../lib/colors';
+import { openSubtasks } from '../lib/logic';
 import type { Project, Task } from '../lib/model';
 import { moveInRush, RUSH_NEXT, RUSH_SPANS, rushDaysLeft, rushProjects, rushQueue } from '../lib/rush';
 import { store } from '../store/store';
+import { beforeHiding, DatePick } from './fields';
+import { FollowToggle } from './Follow';
 import { Checkbox, HandBox, NoteMark, PendingWho, TaskText } from './ink';
 import { NewLine } from './NewLine';
 import { ProjectIcon } from './ProjectIcon';
@@ -32,37 +36,93 @@ export function RushBoxes(props: { today: DayKey }) {
   );
 }
 
+/** In a day: what was ticked in a spurt, one line for all of it; a tap folds the tasks out. */
+export function RushDoneRow(props: { project: Project; count: number; children: () => ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  const p = props.project;
+  return (
+    <>
+      <li class="dtask rush-done" onClick={() => setOpen(!open)}>
+        <ProjectIcon project={p} class="margin-icon" />
+        <span class="rush-done-box" aria-hidden="true"><Checkbox state="done" important={false} seed={`rushdone${p.id}`} label="" /></span>
+        <span class="dtask-text">
+          <TaskText text={p.name} />
+          <span class="rush-done-n">· {props.count} erledigt</span>
+        </span>
+        <FollowToggle mark="triangle" count={props.count} open={open} seed={`rushdone${p.id}`} what={`Erledigtes aus ${p.name}`} showCount={false} onToggle={() => setOpen(!open)} />
+      </li>
+      {open && <li class="rush-fold"><ul>{props.children()}</ul></li>}
+    </>
+  );
+}
+
+/** Ticked tasks stay in their place, struck through, until this long after the last tick … */
+const LINGER_MS = 850;
+/** … and a tap this soon after the rows moved up was meant for what stood there before. */
+const SETTLE_MS = 350;
+
+/**
+ * Ticking one after the other without a row moving under the finger: they are only struck
+ * through at first (tapped again, one is open again) and go into the day together.
+ */
+function useTicks(today: DayKey) {
+  const [ticked, show] = useState<ReadonlySet<string>>(new Set());
+  const now = useRef({ ids: ticked, movedAt: 0, timer: undefined as ReturnType<typeof setTimeout> | undefined }).current;
+  const set = (ids: ReadonlySet<string>) => { now.ids = ids; show(ids); };
+  const write = () => {
+    clearTimeout(now.timer);
+    if (!now.ids.size) return;
+    // the parts of a task before the task itself: then nothing is open under it
+    const part = (id: string) => (store.task(id)?.parentId ? 0 : 1);
+    const ids = [...now.ids].sort((a, b) => part(a) - part(b));
+    now.movedAt = Date.now();
+    set(new Set());
+    for (const id of ids) store.doneOn(id, today);
+  };
+  useEffect(() => {
+    const stop = beforeHiding(write);
+    return () => { stop(); write(); };
+  }, []);
+  const tick = (task: Task) => {
+    if (Date.now() - now.movedAt < SETTLE_MS) return;
+    clearTimeout(now.timer);
+    const ids = new Set(now.ids);
+    if (!ids.delete(task.id)) ids.add(task.id);
+    set(ids);
+    // with parts still open under it, the question about them comes right away
+    if (ids.has(task.id) && openSubtasks(store.snapshot(), task.id).some((t) => !ids.has(t.id))) write();
+    else now.timer = setTimeout(write, LINGER_MS);
+  };
+  return { ticked, tick };
+}
+
 function RushBox(props: { project: Project; today: DayKey }) {
   const snap = useStore();
   const p = props.project;
   const [all, setAll] = useState(false);
-  // ticked just now: struck through for a moment, at the top, before it goes
-  const [gone, setGone] = useState<Task[]>([]);
-  useEffect(() => {
-    if (!gone.length) return;
-    const timer = setTimeout(() => setGone([]), 1600);
-    return () => clearTimeout(timer);
-  }, [gone]);
-  const { queue, tops, waiting } = rushQueue(snap, p.id);
+  const { ticked, tick } = useTicks(props.today);
+  const { queue, tops, waiting, done } = rushQueue(snap, p.id);
   const left = rushDaysLeft(p, props.today);
   const shown = all ? queue : queue.slice(0, 1 + RUSH_NEXT);
   const more = queue.length - shown.length;
   const topOf = (t: Task) => (tops.some((x) => x.id === t.id) ? t : tops.find((x) => x.id === t.parentId) ?? null);
-  const tick = (t: Task) => {
-    setGone((g) => [...g, t]);
-    store.doneOn(t.id, props.today);
-  };
   const openTask = (t: Task, e: MouseEvent) =>
-    ui.set({ postIt: { kind: 'task', id: t.id, day: props.today, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() } });
+    ui.set({ postIt: { kind: 'task', id: t.id, day: t.pending ? undefined : props.today, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() } });
 
   const row = (t: Task, i: number) => {
     const top = topOf(t);
     const movable = i > 0 && top === t && tops.indexOf(t) > 0;
     const parent = t.parentId ? snap.tasks.find((x) => x.id === t.parentId) : undefined;
     return (
-      <li key={t.id} class={`rush-row ${i === 0 ? 'now' : ''} ${t.parentId ? 'part' : ''}`} data-note={t.note ? t.id : undefined}>
+      <li key={t.id} class={`rush-row ${ticked.has(t.id) ? 'gone' : ''} ${i === 0 ? 'now' : ''} ${t.parentId ? 'part' : ''}`} data-note={t.note ? t.id : undefined}>
         {i === 0 ? <span class="rush-label">jetzt</span> : i === 1 ? <span class="rush-label">danach</span> : <span class="rush-label" />}
-        <Checkbox state="open" important={t.important} seed={`rush${t.id}`} label={`${t.text}: erledigt`} onClick={(e) => { e.stopPropagation(); tick(t); }} />
+        <Checkbox
+          state={ticked.has(t.id) ? 'done' : 'open'}
+          important={t.important}
+          seed={`rush${t.id}`}
+          label={`${t.text}: ${ticked.has(t.id) ? 'wieder offen' : 'erledigt'}`}
+          onClick={(e) => { e.stopPropagation(); tick(t); }}
+        />
         <span class="rush-text" onClick={(e) => openTask(t, e)}>
           <TaskText text={t.text} fresh={store.isFresh(t.id)} />
           {parent && <span class="rush-of"> · für {parent.text}</span>}
@@ -88,18 +148,11 @@ function RushBox(props: { project: Project; today: DayKey }) {
         title={
           <button type="button" class="rush-title" onClick={() => ui.set({ view: { kind: 'project', id: p.id } })}>
             <ProjectIcon project={p} size={20} />
-            <span>Endspurt · {p.name}</span>
+            <span class="box-name">Endspurt · {p.name}</span>
           </button>
         }
       >
         <ul class="rush-list">
-          {gone.map((t) => (
-            <li key={`gone${t.id}`} class="rush-row gone" aria-hidden="true">
-              <span class="rush-label" />
-              <Checkbox state="done" important={t.important} seed={`rush${t.id}`} label="" />
-              <span class="rush-text"><TaskText text={t.text} /></span>
-            </li>
-          ))}
           {shown.map(row)}
         </ul>
         {more > 0 && (
@@ -108,8 +161,8 @@ function RushBox(props: { project: Project; today: DayKey }) {
         {all && queue.length > 1 + RUSH_NEXT && (
           <button type="button" class="rush-more" onClick={() => setAll(false)}>nur die nächsten</button>
         )}
-        {!queue.length && <p class="rush-empty">Alles erledigt.</p>}
-        <NewLine placeholder="noch etwas dazu …" onEnter={(text) => store.addRushTask(p.id, text)} />
+        {!queue.length && !waiting.length && done > 0 && <p class="rush-empty">Alles erledigt.</p>}
+        <NewLine line={`rush|${p.id}`} stays placeholder="noch etwas dazu …" onEnter={(text) => store.addRushTask(p.id, text)} />
         <div class="rush-foot">
           {waiting.length > 0 && (
             <span class="rush-waiting">
@@ -150,16 +203,7 @@ export function RushControl(props: { project: Project; today: DayKey }) {
           {n === 7 ? '1 Woche' : n === 14 ? '2 Wochen' : `${n} Tage`}
         </button>
       ))}
-      <label class="rush-chip rush-date">
-        bis
-        <input
-          type="date"
-          min={props.today}
-          value={p.rush?.until ?? ''}
-          aria-label="Endspurt bis"
-          onChange={(e) => { const v = (e.target as HTMLInputElement).value; if (v && v >= props.today) set(v); }}
-        />
-      </label>
+      <DatePick class="rush-chip rush-date" label="bis" name="Endspurt bis" value={p.rush?.until} min={props.today} onPick={set} />
     </span>
   );
   if (!p.rush) {
@@ -169,7 +213,7 @@ export function RushControl(props: { project: Project; today: DayKey }) {
           <>
             <span class="rush-ask">Endspurt – wie lange?</span>
             {chips}
-            <button type="button" class="rush-chip quiet" onClick={() => setChoose(false)}>×</button>
+            <button type="button" class="rush-chip quiet" onClick={() => setChoose(false)} aria-label="doch nicht">×</button>
           </>
         ) : (
           <button type="button" class="rush-start" onClick={() => setChoose(true)}>⚡ Endspurt</button>

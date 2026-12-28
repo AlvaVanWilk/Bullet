@@ -15,7 +15,7 @@ vi.mock('../../src/lib/ids', async (original) => ({
   newId: () => `neu${String(++ids.n).padStart(4, '0')}`,
 }));
 
-import { drawings, iconData } from '../apple/drawings';
+import { drawings, iconData, lookData } from '../apple/drawings';
 import { smallRules, world } from '../apple/worlds';
 
 const CORE = join(__dirname, '../../apple/BulletCore');
@@ -30,6 +30,7 @@ it('keeps the rules written down for the native apps up to date', () => {
 
 it('keeps the drawings written down for the native apps up to date', () => {
   same(join(CORE, 'Sources/BulletCore/IconData.swift'), iconData());
+  same(join(CORE, 'Sources/BulletCore/LookData.swift'), lookData());
   same(join(CORE, 'Tests/BulletCoreTests/Fixtures/drawings.json'), `${JSON.stringify(drawings())}\n`);
 });
 

@@ -72,7 +72,9 @@
 }
 @media (hover: hover) { .hh-cell:hover { background: rgba(43, 43, 48, 0.05); } }
 .hh-cell:active { background: rgba(43, 43, 48, 0.08); }
-.hh-name { white-space: normal; }
+.hh-name { white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
+/* how often and how long, small under the name: only where the table has no room for them */
+.hh-meta { display: none; font-size: calc(var(--hand-size, 21px) * 0.71); line-height: 20px; color: var(--ink-soft); padding-bottom: 4px; }
 .hh-small { font-size: 17px; color: var(--ink-soft); }
 .hh-small.overdue { color: var(--red); }
 .hh-table th.hh-check, .hh-check { width: 52px; text-align: center; padding-right: 0 !important; }
@@ -172,18 +174,21 @@
 .chore-note .stepper, .chores-note .stepper { gap: 0; }
 .chore-note .stepper-value, .chores-note .stepper-value { min-width: 44px; font-size: 19px; }
 /* narrower (as wide as the page is, the list beside it or not): the time and today go under the chores;
-   on a phone the table keeps what, when due, today */
+   on a phone the table keeps what, when due, today (the rest stands under the name) */
 .hh-page { container-type: inline-size; }
 @container (max-width: 1020px) {
   .hh-spread { grid-template-columns: 1fr; }
   .hh-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: calc(var(--grid) * 1.5) 22px; align-items: start; }
 }
-@media (max-width: 600px) {
+/* the iPad upright, the list beside it: the words wrap instead of being cut */
+@container (max-width: 800px) {
+  .hh-table .hh-small { white-space: normal; line-height: 22px; padding-top: 3px; padding-bottom: 3px; }
+}
+@container (max-width: 560px) {
   .hh-table th:nth-child(2), .hh-table td:nth-child(2),
   .hh-table th:nth-child(3), .hh-table td:nth-child(3) { display: none; }
-  .hh-table th:nth-child(4) { width: 40%; }
-  /* narrow: "noch nie gemacht" wraps instead of being cut */
-  .hh-table td:nth-child(4) .hh-cell { white-space: normal; line-height: 22px; padding-top: 3px; padding-bottom: 3px; }
+  .hh-table th:nth-child(4) { width: 34%; }
+  .hh-meta { display: block; }
   .hh-table th.hh-check, .hh-check { width: 40px; }
 }
 

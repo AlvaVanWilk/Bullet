@@ -49,6 +49,9 @@
   padding: 4px 8px;
   outline: none;
   color: var(--ink-soft);
+  /* grows with what is in it; a long note scrolls */
+  max-height: 45vh;
+  max-height: 45dvh;
 }
 .note-memo::placeholder { color: var(--ink-faint); }
 .note-event { font-family: var(--clean); font-size: 17px; font-weight: 600; line-height: 1.3; }
@@ -126,6 +129,10 @@
 .note-defer .defer-mark { font-size: 22px; line-height: 1; opacity: 0.35; transition: opacity 0.2s; }
 .note-defer.on { color: var(--ink); }
 .note-defer.on .defer-mark { opacity: 1; }
+/* a day to pick, with its little "ok" */
+.date-pick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.date-pick label { display: inline-flex; align-items: center; gap: 8px; }
+.note-date.date-pick label > span { font-family: var(--clean); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
 .note-date input[type='date'] {
   font-family: var(--clean);
   font-size: 15px;
@@ -219,8 +226,8 @@
 .note-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .note-extras > .note-photos { display: contents; }
 .note-extras .set-note.warn { flex-basis: 100%; margin: 0; }
-.note-extras > .pay { flex-basis: 100%; order: 1; }
-.note-extras > .follow-section { flex-basis: 100%; order: 2; }
+.note-extras > .pay { flex-basis: 100%; min-width: 0; order: 1; }
+.note-extras > .follow-section { flex-basis: 100%; min-width: 0; order: 2; }
 
 /* what comes after a task, and what it comes after */
 .follow-section { display: flex; flex-direction: column; gap: 2px; }
@@ -725,9 +732,12 @@
   font-size: 13px;
   line-height: var(--grid);
   color: var(--ink-faint);
+  /* a long name does not push the task aside */
+  max-width: 28%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dtask .pending-who { line-height: var(--grid); }
 .wlist .deadline .hourglass { width: 14px; height: 14px; margin-left: 4px; vertical-align: -2px; }
 .note-pending { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .note-pending .note-bang .hourglass { width: 18px; height: 18px; }
@@ -758,6 +768,8 @@
   left: 50%;
   z-index: 66;
   width: min(380px, calc(100vw - 24px));
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
   padding: 14px 16px 12px;
   border-radius: 3px;
   background: var(--postit);
@@ -803,7 +815,8 @@
 .share-preview img { width: 100%; height: auto; display: block; box-shadow: 0 1px 3px rgba(40, 30, 15, 0.25); }
 .share-wait { margin: auto; font-family: var(--clean); font-size: 14px; color: var(--ink-soft); }
 .share-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px 14px 20px; }
-.share-count { margin-right: auto; font-family: var(--clean); font-size: 13px; color: var(--ink-soft); }
+.share-count { min-width: 0; margin-right: auto; font-family: var(--clean); font-size: 13px; color: var(--ink-soft); }
+.share-foot .note-btn { flex: none; white-space: nowrap; }
 .share-foot .note-btn:disabled { opacity: 0.45; }
 
 /* category, project and area of a task: a menu each */
@@ -831,6 +844,9 @@
 
 /* sharing: only the sign, right of "löschen" */
 .note-btn.icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 3px 8px; margin-left: auto; }
+/* the signs at the end of the row stay together, also on a line of their own */
+.note-tools { display: inline-flex; gap: 6px; margin-left: auto; }
+.note-tools .note-btn.icon-btn { margin-left: 0; }
 .note-btn.icon-btn svg { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* the question about open subtasks: a choice for each */
@@ -847,8 +863,8 @@
 .sq-who { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .sq-actions .note-btn:disabled { opacity: 0.45; }
 .share-size { display: inline-flex; gap: 4px; margin-left: 2px; }
-/* the row at the foot of a task's note: the sign for sharing still fits beside "löschen" */
-.note > .note-actions { flex-wrap: nowrap; gap: 6px; }
+/* the row at the foot of a note */
+.note > .note-actions { gap: 6px; }
 .note > .note-actions .note-btn { padding: 3px 9px 1px; font-size: 17px; white-space: nowrap; }
 .note > .note-actions .note-btn.icon-btn { padding: 3px 6px; flex: none; }
 
@@ -862,7 +878,8 @@
 .sub-list .cb { flex: none; }
 .sub-who { font-family: var(--clean); font-size: 12px; color: var(--ink-faint); }
 .sq-who-now { display: block; font-family: var(--clean); font-size: 12px; color: var(--ink-soft); }
-.note > .note-actions { flex-wrap: wrap; }
+.note-done-day { flex-wrap: wrap; gap: 0 10px; }
+.note-done-day > * { white-space: nowrap; }
 .note-out { align-self: flex-end; font-size: 15px; margin: -2px 2px -4px 0; }
 
 /* the note of a task, shown while the pointer rests on it (mouse, trackpad) */
@@ -903,11 +920,14 @@
 body.picking [data-row] { cursor: pointer; }
 .pick-bar {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: max(16px, env(safe-area-inset-bottom));
-  transform: translateX(-50%) rotate(-0.4deg);
+  transform: rotate(-0.4deg);
   z-index: 70;
-  max-width: calc(100vw - 32px);
+  width: fit-content;
+  max-width: min(620px, calc(100vw - 24px));
+  margin: 0 auto;
   padding: 10px 14px;
   background: var(--postit, #f6e7a1);
   border-radius: 4px 4px 14px 4px;
@@ -915,7 +935,7 @@ body.picking [data-row] { cursor: pointer; }
   font-size: calc(var(--hand-size, 21px) * 0.81);
   animation: pick-in 0.2s ease-out both;
 }
-@keyframes pick-in { from { opacity: 0; transform: translate(-50%, 12px) rotate(-0.4deg); } }
+@keyframes pick-in { from { opacity: 0; transform: translateY(12px) rotate(-0.4deg); } }
 .pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pick-count { margin-right: 6px; font-size: calc(var(--hand-size, 21px) * 0.86); }
 .pick-bar .chip { font-size: calc(var(--hand-size, 21px) * 0.76); }
@@ -940,13 +960,15 @@ body.picking [data-row] { cursor: pointer; }
 .carry-hint .chip.sure { background: var(--red); color: var(--paper); }
 .carry-hint .chip.ghost { color: var(--ink-soft); }
 
-/* the note "für heute" stuck on today: what might fit, what to chase */
+/* the note "für heute" stuck on today: what might fit, what to chase (the rows of the day flow around it) */
 .today-postit {
-  position: absolute;
+  position: relative;
+  float: right;
   top: 2px;
-  right: 18px;
+  right: 6px;
   z-index: 3;
   width: min(300px, 46%);
+  margin: 0 0 8px 12px;
   padding: 10px 12px 8px;
   background: var(--postit, #f6e7a1);
   border-radius: 2px 2px 12px 2px;
@@ -977,13 +999,14 @@ body.picking [data-row] { cursor: pointer; }
 .today-postit li { margin: 2px 0 6px; }
 .today-postit-take { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .today-postit-take:active { transform: translateX(2px); }
+.tp-text { min-width: 0; overflow-wrap: anywhere; }
 .tp-plus { flex: none; color: var(--ink-soft); font-size: calc(var(--hand-size, 21px) * 0.9); }
 .tp-why { display: block; margin-left: 18px; font-size: calc(var(--hand-size, 21px) * 0.62); line-height: 1.25; color: var(--ink-soft); font-family: var(--clean, sans-serif); }
 .tp-chase .tp-why { margin-left: 0; }
 .tp-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .tp-acts .chip { font-size: calc(var(--hand-size, 21px) * 0.67); padding: 0 8px; min-height: 26px; }
 @media (max-width: 760px) {
-  .today-postit { position: relative; top: 0; right: 0; width: auto; margin: 6px 4px 10px; transform: rotate(0.6deg); }
+  .today-postit { float: none; top: 0; right: 0; width: auto; margin: 6px 4px 10px; transform: rotate(0.6deg); }
 }
 /* the waiting tab, when something has waited too long: a small red dot, it lifts once */
 .page-tab.tab-waiting.calls { position: relative; animation: tab-call 0.9s ease-out 1s 2; }
@@ -999,6 +1022,7 @@ body.picking [data-row] { cursor: pointer; }
 .park-badge::before { background: #e8dcc0 !important; }
 .park-badge .beach-chair { color: var(--ink); }
 .parked-list .row { align-items: baseline; }
+.park-side { display: flex; flex: none; align-items: baseline; margin-left: auto; }
 .park-back { margin-left: 10px; font-size: calc(var(--hand-size, 21px) * 0.7); flex: none; }
 .note-today { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .note-bang.park { display: inline-flex; align-items: center; gap: 5px; }

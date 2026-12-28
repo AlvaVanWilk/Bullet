@@ -1,18 +1,35 @@
 // Choosing a colour of one's own: a wheel with the hue around it and the
 // colour turning greyer towards the middle, and a slider for how bright it is.
 
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { hexToHsv, hsvToHex } from '../lib/colors';
 
 export function ColorWheel(props: { value: string; onChange: (hex: string) => void; others?: string[] }) {
-  const start = hexToHsv(props.value);
   // kept here, so the hue does not get lost while the colour is grey or dark
-  const [hsv, setHsv] = useState(start);
+  const [hsv, setHsv] = useState(() => hexToHsv(props.value));
   const ref = useRef<HTMLDivElement>(null);
+  // what was chosen here last, told once per picture drawn (a finger moves faster than that)
+  const said = useRef({ hex: props.value, frame: 0, tell: props.onChange }).current;
+  said.tell = props.onChange;
+  const choose = (hex: string) => {
+    said.hex = hex;
+    said.frame ||= requestAnimationFrame(() => { said.frame = 0; said.tell(said.hex); });
+  };
   const set = (next: { h: number; s: number; v: number }) => {
     setHsv(next);
-    props.onChange(hsvToHex(next.h, next.s, next.v));
+    choose(hsvToHex(next.h, next.s, next.v));
   };
+  // changed elsewhere (by another device, or with the picture): the knob goes there
+  useEffect(() => {
+    if (props.value === said.hex || said.frame) return;
+    said.hex = props.value;
+    setHsv(hexToHsv(props.value));
+  }, [props.value]);
+  useEffect(() => () => {
+    if (!said.frame) return;
+    cancelAnimationFrame(said.frame);
+    said.tell(said.hex);
+  }, []);
   const pick = (e: PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
     const dx = e.clientX - (r.left + r.width / 2);
@@ -64,7 +81,7 @@ export function ColorWheel(props: { value: string; onChange: (hex: string) => vo
                 class="wheel-other"
                 style={{ background: c }}
                 aria-label={`Farbe ${c}`}
-                onClick={() => { const next = hexToHsv(c); setHsv(next); props.onChange(c); }}
+                onClick={() => { setHsv(hexToHsv(c)); choose(c); }}
               />
             ))}
           </div>

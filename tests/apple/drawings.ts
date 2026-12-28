@@ -1,6 +1,9 @@
 // What the native apps draw by hand has to look like on the page, line for line: the
-// shapes as Swift (IconData.swift), and lines the page draws, for the tests there.
+// shapes, colours and handwritings as Swift (IconData.swift, LookData.swift), and lines the
+// page draws, for the tests there.
 
+import { CATEGORY_COLORS, COVER_COLORS, PROJECT_COLORS } from '../../src/lib/colors';
+import { FONTS } from '../../src/lib/fonts';
 import { boxLines, foldLines, frameLines, seedOf } from '../../src/ui/ink';
 import { machineLines, MACHINES } from '../../src/ui/machineIcons';
 import { ICONS, strokes } from '../../src/ui/ProjectIcon';
@@ -21,6 +24,36 @@ ${icons.join('\n')}
     ]
     static let machines: [String: String] = [
 ${machines.join('\n')}
+    ]
+}
+`;
+}
+
+/** The name of each handwriting for iOS (scripts/apple-fonts.py says them). */
+const POSTSCRIPT: Record<string, string> = {
+  patrick: 'PatrickHand-Regular', kalam: 'Kalam-Regular', handlee: 'Handlee-Regular', neucha: 'Neucha',
+  schoolbell: 'Schoolbell-Regular', indie: 'IndieFlower', shadows: 'ShadowsIntoLightTwo-Regular',
+  annie: 'AnnieUseYourTelescope-Regular', sueellen: 'SueEllenFrancisco', covered: 'CoveredByYourGrace',
+  delicious: 'DeliciousHandrawn-Regular', gaegu: 'Gaegu-Regular',
+};
+
+export function lookData(): string {
+  return `// Written by tests/unit/apple.test.ts from src/lib/colors.ts and src/lib/fonts.ts, do
+// not edit by hand.
+
+enum LookData {
+    /// marker and ink of the categories, the first is for whatever is not known
+    static let categories: [(key: String, marker: String, ink: String)] = [
+${CATEGORY_COLORS.map((c) => `        (${swift(c.key)}, ${swift(c.marker)}, ${swift(c.ink)}),`).join('\n')}
+    ]
+    static let projects: [(key: String, ink: String)] = [
+${PROJECT_COLORS.map((c) => `        (${swift(c.key)}, ${swift(c.ink)}),`).join('\n')}
+    ]
+    static let covers: [(key: String, color: String)] = [
+${COVER_COLORS.map((c) => `        (${swift(c.key)}, ${swift(c.color)}),`).join('\n')}
+    ]
+    static let fonts: [HandFont] = [
+${FONTS.map((f) => `        HandFont(key: ${swift(f.key)}, name: ${swift(POSTSCRIPT[f.key])}, size: ${f.size}),`).join('\n')}
     ]
 }
 `;

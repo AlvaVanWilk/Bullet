@@ -83,17 +83,17 @@ const daysBetween = (a: DayKey, b: DayKey) => Math.round((Date.parse(`${b}T12:00
 /**
  * rest: its muscles were worked too lately (on it or another machine), so many days still;
  * due: free, and it has been a while since it was done (a good time to do it again);
- * free: free; new: never done.
+ * free: free; new: never done. (`without`: a time that does not count, the one being written.)
  */
 export interface Rest { state: 'rest' | 'due' | 'free' | 'new'; daysLeft: number; since: number | null }
 
-export function restOfExercise(s: Snapshot, e: Exercise, today: DayKey): Rest {
+export function restOfExercise(s: Snapshot, e: Exercise, today: DayKey, without?: string): Rest {
   const all = exercisesOf(s);
   const need = Math.max(1, ...(e.muscles?.length ? e.muscles.map(restOf) : [2]));
   let lastShared: DayKey | null = null;
   let lastOwn: DayKey | null = null;
   for (const l of s.lifts) {
-    if (l.deleted || compareDays(l.day, today) > 0) continue;
+    if (l.deleted || l.id === without || compareDays(l.day, today) > 0) continue;
     const other = all.find((x) => x.id === l.exerciseId);
     if (!other) continue;
     if (other.id === e.id && (!lastOwn || compareDays(l.day, lastOwn) > 0)) lastOwn = l.day;
@@ -142,8 +142,9 @@ export function stepOf(e: Exercise, weight: number): number {
   return Math.max(unit, Math.round((Math.abs(weight) * 0.05) / unit) * unit);
 }
 
-export function suggest(s: Snapshot, e: Exercise): Suggestion {
-  const all = liftsOf(s, e.id);
+/** What to aim for; with `before`, as it was before that day (today's own sets do not move the aim). */
+export function suggest(s: Snapshot, e: Exercise, before?: DayKey): Suggestion {
+  const all = liftsOf(s, e.id).filter((l) => !before || compareDays(l.day, before) < 0);
   const last = all[all.length - 1];
   if (!last) return { weight: null, reps: 10, sets: 2, why: 'Erstes Mal: ein Gewicht wählen, mit dem 12 Wiederholungen gut gehen.' };
   const rows = last.rows?.length ? last.rows : Array.from({ length: last.sets ?? 1 }, () => ({ w: last.weight, r: last.reps }));

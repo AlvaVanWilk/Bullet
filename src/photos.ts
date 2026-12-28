@@ -2,11 +2,11 @@
 // smaller, kept on the device at once (IndexedDB) and sent to the server when
 // there is a connection; other devices fetch them from there.
 
-import { createStore, del, get, set } from 'idb-keyval';
+import { clear, createStore, del, get, set } from 'idb-keyval';
 import { newId } from './lib/ids';
 import { readLocal, writeLocal } from './store/local';
 import { store } from './store/store';
-import { api, serverState } from './server';
+import { api, ApiError, serverState } from './server';
 import { STORAGE_PREFIX } from './stage';
 
 /** Long side in px: an A4 invoice stays readable, the file stays small. */
@@ -19,8 +19,20 @@ function db() {
   return idb;
 }
 
+// not on the server yet, and to be taken off it (both wait for a connection)
 const pending = () => readLocal<string[]>('photos-pending', []);
 const setPending = (ids: string[]) => writeLocal('photos-pending', ids);
+const gone = () => readLocal<string[]>('photos-gone', []);
+const setGone = (ids: string[]) => writeLocal('photos-gone', ids);
+
+export const unsentPhotos = (): number => pending().length;
+
+/** The photos on this device go with the rest of the data (signed out, or someone else signs in). */
+export async function clearPhotos(): Promise<void> {
+  setPending([]);
+  setGone([]);
+  await clear(db()).catch(() => {});
+}
 
 /** A picked or taken picture as a smaller JPEG (turned the right way up). */
 export async function shrink(file: Blob): Promise<Blob> {
@@ -53,18 +65,20 @@ export async function removePhoto(taskId: string, id: string): Promise<void> {
   await forget([id]);
 }
 
-/** When a task goes, its photos go too (on the device and on the server). */
-export async function forgetPhotosOf(taskId: string): Promise<void> {
+/** A task goes, and its photos with it (on the device and on the server). */
+export function deleteTask(taskId: string): void {
+  // out of a surprise package a moment ago: it stays
+  if (store.giftLocked(taskId)) return;
   const ids = store.task(taskId)?.photos ?? [];
-  if (ids.length) await forget(ids);
+  store.deleteTask(taskId);
+  if (ids.length) void forget(ids);
 }
 
 async function forget(ids: string[]) {
   setPending(pending().filter((p) => !ids.includes(p)));
-  for (const id of ids) {
-    await del(id, db()).catch(() => {});
-    if (serverState().mode === 'signedIn') await api('photo_delete', { id }).catch(() => {});
-  }
+  setGone([...gone(), ...ids]);
+  for (const id of ids) await del(id, db()).catch(() => {});
+  await uploadPending();
 }
 
 /** The picture itself: from the device if it is there, else from the server. */
@@ -92,13 +106,28 @@ export async function uploadPending(): Promise<void> {
   try {
     for (const id of pending()) {
       const blob = await get<Blob>(id, db()).catch(() => undefined);
-      if (blob) await api('photo_put', { id, data: await base64(blob) });
+      // (one the server does not take must not hold up the others)
+      if (blob && !(await reached(api('photo_put', { id, data: await base64(blob) })))) continue;
       setPending(pending().filter((p) => p !== id));
+    }
+    for (const id of gone()) {
+      if (await reached(api('photo_delete', { id }))) setGone(gone().filter((p) => p !== id));
     }
   } catch {
     /* no connection: the next sync tries again */
   } finally {
     uploading = false;
+  }
+}
+
+/** Whether the server did it; without a connection (or signed out) this ends in the error. */
+async function reached(call: Promise<unknown>): Promise<boolean> {
+  try {
+    await call;
+    return true;
+  } catch (err) {
+    if (err instanceof ApiError && err.status !== 401 && err.code !== 'no_server') return false;
+    throw err;
   }
 }
 

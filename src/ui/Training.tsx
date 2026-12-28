@@ -1,10 +1,10 @@
 // Training: a page like a table kept in a notebook, one line per machine (its
 // drawing, its name, the last time, when; what rests is faint with a red dot,
-// what is due again has a green marker), and a small box with what was done
-// today. A machine tapped opens its own page (like a project): its drawing on a
-// blot, "heute machen" to write a time, the way the weight went, every time
-// before. Nothing is ever written over: a new time is a record of its own. What
-// got better than the time before is green, the heaviest yet has a drawn star.
+// what is due again has a green marker). A machine tapped opens its own page
+// (like a project): its drawing on a blot, "jetzt eintragen" to write a time, the
+// way the weight went, every time before. Nothing is ever written over: a new time
+// is a record of its own. What got better than the time before is green, the
+// heaviest yet has a drawn star.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import rough from 'roughjs';
@@ -13,6 +13,7 @@ import type { Exercise, Lift } from '../lib/model';
 import { exercisesOf, historyOf, levelOf, liftsOf, MUSCLES, num, parseNum, restOfExercise, suggest, weightFor, DEFAULT_BODY_WEIGHT, type Better, type Rest } from '../lib/training';
 import { store } from '../store/store';
 import { DoodleMark } from './Ideas';
+import { atOnce, DatePick, useDraft, useField, useFocusFirst } from './fields';
 import { HandBox, seedOf } from './ink';
 import { guessIcon, MachineIcon, MACHINES } from './machineIcons';
 import { NewLine } from './NewLine';
@@ -108,6 +109,12 @@ export function TrainingView() {
                                 {restLabel(r) && <span class="tr-rest">{restLabel(r)}</span>}
                               </small>
                             )}
+                            {h && (
+                              <span class="tr-last">
+                                <Numbers lift={h.lift} better={h.better} unit={unitOf(e)} seed={h.lift.id} />
+                                <span class="tr-when">{dayLabel(h.lift.day, today)}</span>
+                              </span>
+                            )}
                           </button>
                         </td>
                         <td>
@@ -128,7 +135,7 @@ export function TrainingView() {
             {!list.length && (
               <p class="hh-hint">Schreib ein Gerät hin, zum Beispiel „Beinpresse“. Antippen öffnet seine Seite: dort trägst du ein und siehst den Verlauf. Was besser ist als beim letzten Mal, wird grün.</p>
             )}
-            <NewLine placeholder="Gerät oder Übung …" onEnter={(text) => store.addExercise(text, guessIcon(text))} />
+            <NewLine line="exercises" placeholder="Gerät oder Übung …" onEnter={(text) => store.addExercise(text, guessIcon(text))} />
             {list.length > 0 && <BodyWeight />}
           </HandBox>
 
@@ -208,7 +215,7 @@ export function ExercisePage(props: { id: string; entry: boolean }) {
               ))}
             </tbody>
           </table>
-        ) : <p class="hh-hint">Noch kein Eintrag. „heute machen“ antippen und Gewicht und Wiederholungen hinschreiben.</p>}
+        ) : <p class="hh-hint">Noch kein Eintrag. „＋ jetzt eintragen“ antippen und Gewicht und Wiederholungen hinschreiben.</p>}
       </div>
     </div>
   );
@@ -239,34 +246,37 @@ function blot(id: string): string {
 
 /** How heavy one is (for the levels): a quiet line under the table; tapped, it can be written. */
 function BodyWeight() {
-  const snap = useStore();
-  const bw = snap.settings.bodyWeight ?? null;
+  const bw = useStore().settings.bodyWeight ?? null;
   const [editing, setEditing] = useState(false);
-  const [v, setV] = useState(bw ? num(bw) : '');
-  const save = () => {
-    const n = parseNum(v);
-    store.updateSettings({ bodyWeight: Number.isFinite(n) && n > 30 && n < 250 ? Math.round(n * 10) / 10 : null });
-    setEditing(false);
-  };
   return (
     <p class="tr-bw">
       Level gerechnet für eine Frau, 42, mit{' '}
-      {editing ? (
-        <input
-          class="tr-num small"
-          value={v}
-          inputMode="decimal"
-          autoFocus
-          placeholder={String(DEFAULT_BODY_WEIGHT)}
-          onInput={(ev) => setV((ev.target as HTMLInputElement).value)}
-          onBlur={save}
-          onKeyDown={(ev) => { if (ev.key === 'Enter') save(); if (ev.key === 'Escape') setEditing(false); }}
-          aria-label="Körpergewicht in kg"
-        />
-      ) : (
-        <button type="button" class="tr-bw-btn" onClick={() => setEditing(true)}>{bw ? num(bw) : `etwa ${DEFAULT_BODY_WEIGHT}`}</button>
-      )}{' '}kg Körpergewicht
+      {editing
+        ? <BodyWeightField value={bw} close={() => setEditing(false)} />
+        : <button type="button" class="tr-bw-btn" onClick={() => atOnce(() => setEditing(true))}>{bw ? num(bw) : `etwa ${DEFAULT_BODY_WEIGHT}`}</button>}{' '}kg Körpergewicht
     </p>
+  );
+}
+
+function BodyWeightField(props: { value: number | null; close: () => void }) {
+  const ref = useFocusFirst<HTMLInputElement>();
+  // left empty: the average again
+  const field = useField(props.value ? num(props.value) : '', (v) => {
+    const n = parseNum(v);
+    if (v.trim() && !(n > 30 && n < 250)) return false;
+    store.updateSettings({ bodyWeight: v.trim() ? Math.round(n * 10) / 10 : null });
+  });
+  return (
+    <input
+      ref={ref}
+      class="tr-num small"
+      {...field.on}
+      inputMode="decimal"
+      placeholder={String(DEFAULT_BODY_WEIGHT)}
+      onBlur={() => { field.flush(); props.close(); }}
+      onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur(); }}
+      aria-label="Körpergewicht in kg"
+    />
   );
 }
 
@@ -274,18 +284,28 @@ function BodyWeight() {
  * Writing what was just done on a machine, set by set: each line greyed in with what
  * would be good to manage this time (the first set) or as the set before (the next ones);
  * an empty field takes the grey. "Satz speichern" keeps it (the time is there already),
- * then the next line comes; "abschließen" ends it.
+ * then the next line comes; "abschließen" ends it. Opened again on the same day, it goes
+ * on where it was. A set written and not kept is kept with the note; numbers begun
+ * (only the weight) still stand there the next time.
  */
 export function SetsNote(props: { id: string; close: () => void }) {
   const snap = useStore();
   const today = useToday();
   const e = store.exercise(props.id);
-  const [aim] = useState(() => (e ? suggest(store.snapshot(), e) : null));
-  const [liftId, setLiftId] = useState<string | null>(null);
-  const [w, setW] = useState('');
-  const [r, setR] = useState('');
+  // as it was before today's sets: they move neither the aim nor the rest
+  const [begun] = useState(() => {
+    const at = store.snapshot();
+    const had = e && liftsOf(at, e.id).filter((l) => l.day === today && l.rows?.length).pop();
+    return e ? { liftId: had?.id ?? null, aim: suggest(at, e, today), rest: restOfExercise(at, e, today, had?.id) } : null;
+  });
+  const [liftId, setLiftId] = useState<string | null>(begun?.liftId ?? null);
+  const [w, setW] = useDraft(`sets|${props.id}|${today}|w`);
+  const [r, setR] = useDraft(`sets|${props.id}|${today}|r`);
   const first = useRef<HTMLInputElement>(null);
-  if (!e || !aim) return null;
+  const left = useRef<() => void>(() => {});
+  useEffect(() => () => left.current(), []);
+  if (!e || !begun) return null;
+  const { aim, rest } = begun;
   const rec = liftId ? snap.lifts.find((l) => l.id === liftId && !l.deleted) : undefined;
   const rows = rec?.rows ?? [];
   const prev = rows[rows.length - 1];
@@ -297,15 +317,20 @@ export function SetsNote(props: { id: string; close: () => void }) {
   const rv = r.trim() ? parseNum(r) : greyR;
   const ok = wv != null && Number.isFinite(wv) && Number.isFinite(rv) && rv > 0;
   const enough = rows.length >= aim.sets;
-  const rest = restOfExercise(snap, e, today);
-  const saveSet = () => {
+  const keep = () => {
     if (!ok) return;
     const l = store.addSet(liftId, e.id, today, wv!, rv);
     if (l) setLiftId(l.id);
     setW('');
     setR('');
+  };
+  const saveSet = () => {
+    if (!ok) return;
+    keep();
     first.current?.focus({ preventScroll: true });
   };
+  // the note goes with its repetitions written: the set was done
+  left.current = () => { if (r.trim()) keep(); };
   const flip = () => {
     const base = w.trim() ? w.trim() : greyW != null ? num(greyW) : '';
     setW(base.startsWith('−') || base.startsWith('-') ? base.slice(1) : `−${base}`);
@@ -321,7 +346,7 @@ export function SetsNote(props: { id: string; close: () => void }) {
       <p class="sets-aim">
         {aim.weight != null ? <>Heute gut: {aim.sets} × {aim.reps} bei {num(aim.weight)} {unit}. </> : null}
         <span class="sets-why">{aim.why}</span>
-        {rest.state === 'rest' && <span class="sets-rest"> Die Muskeln ruhen eigentlich noch – lieber leicht.</span>}
+        {rest.state === 'rest' && <span class="sets-rest"> Die Muskeln ruhen noch {rest.daysLeft === 1 ? '1 Tag' : `${rest.daysLeft} Tage`}.</span>}
       </p>
       {rows.length > 0 && (
         <ol class="sets-done">
@@ -377,8 +402,9 @@ function WeightLine(props: { lifts: Lift[]; seed: string; unit: string }) {
   const ws = props.lifts.map((l) => l.weight);
   const lo = Math.min(...ws);
   const hi = Math.max(...ws);
+  // (right of the numbers that stand at its left edge)
   const pts: [number, number][] = ws.map((w, i) => [
-    20 + (i / Math.max(1, ws.length - 1)) * (W - 40),
+    58 + (i / Math.max(1, ws.length - 1)) * (W - 70),
     hi === lo ? H / 2 : H - 16 - ((w - lo) / (hi - lo)) * (H - 36),
   ]);
   const drawn = gen.toPaths(gen.curve(pts, { roughness: 0.5, stroke: '#2b2b30', strokeWidth: 1.5, seed: seedOf(props.seed) }));
@@ -398,30 +424,28 @@ function WeightLine(props: { lifts: Lift[]; seed: string; unit: string }) {
 export function ExerciseNote(props: { id: string; close: () => void }) {
   useStore();
   const e = store.exercise(props.id);
-  const [name, setName] = useState(e?.name ?? '');
-  const [note, setNote] = useState(e?.note ?? '');
+  const name = useField(e?.name ?? '', (v) => {
+    if (!v.trim()) return false;
+    store.updateExercise(props.id, { name: v });
+  });
+  const note = useField(e?.note ?? '', (v) => store.updateExercise(props.id, { note: v }));
   const [sure, setSure] = useState(false);
   if (!e) return null;
-  const save = () => store.updateExercise(e.id, { name, note });
   const muscles = e.muscles ?? [];
   return (
     <div class="note exercise-note">
       <input
-        class="note-text"
-        value={name}
-        onInput={(ev) => setName((ev.target as HTMLInputElement).value)}
-        onBlur={save}
-        onKeyDown={(ev) => { if (ev.key === 'Enter') { save(); props.close(); } }}
+        class="note-text single"
+        {...name.on}
+        onKeyDown={(ev) => { if (ev.key === 'Enter') props.close(); }}
         aria-label="Name des Geräts"
       />
       <div class="note-label">Einstellung</div>
       <input
         class="note-text single"
-        value={note}
         placeholder="z. B. Sitz 4, Lehne 2"
-        onInput={(ev) => setNote((ev.target as HTMLInputElement).value)}
-        onBlur={save}
-        onKeyDown={(ev) => { if (ev.key === 'Enter') { save(); (ev.target as HTMLInputElement).blur(); } }}
+        {...note.on}
+        onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur(); }}
         aria-label="Einstellung am Gerät"
       />
       <div class="note-label">Muskeln <small>(für die Ruhezeit)</small></div>
@@ -449,7 +473,7 @@ export function ExerciseNote(props: { id: string; close: () => void }) {
         ))}
       </div>
       <div class="note-actions">
-        <button type="button" class="note-btn save" onClick={() => { save(); props.close(); }}>speichern</button>
+        <button type="button" class="note-btn save" onClick={props.close}>speichern</button>
         <button
           type="button"
           class={`note-btn danger ${sure ? 'sure' : ''}`}
@@ -465,50 +489,46 @@ export function ExerciseNote(props: { id: string; close: () => void }) {
   );
 }
 
-/** The note of one time: put a typo right, or take it away. */
+/** The note of one time: put a typo right (written set by set: each set for itself), or take it away. */
 export function LiftNote(props: { id: string; close: () => void }) {
+  const today = useToday();
   useStore();
-  const r = store.records.get(props.id);
-  const l = r?.type === 'lift' && !r.deleted ? r : null;
-  const [weight, setWeight] = useState(l ? num(l.weight) : '');
-  const [reps, setReps] = useState(l ? String(l.reps) : '');
-  const [sets, setSets] = useState(l?.sets ? String(l.sets) : '');
-  const [day, setDay] = useState(l?.day ?? '');
+  const found = store.records.get(props.id);
+  const l = found?.type === 'lift' && !found.deleted ? found : null;
   const [sure, setSure] = useState(false);
   if (!l) return null;
-  const e = store.exercise(l.exerciseId);
-  const save = () => {
-    const w = parseNum(weight);
-    const n = parseNum(reps);
-    const s = parseNum(sets);
-    store.updateLift(l.id, {
-      ...(Number.isFinite(w) ? { weight: Math.round(w * 100) / 100 } : {}),
-      ...(Number.isFinite(n) && n > 0 ? { reps: Math.round(n) } : {}),
-      sets: Number.isFinite(s) && s > 0 ? Math.round(s) : null,
-      ...(/^\d{4}-\d{2}-\d{2}$/.test(day) ? { day } : {}),
-    });
-    props.close();
-  };
-  const input = (value: string, set: (v: string) => void, label: string) => (
-    <input class="tr-num" value={value} inputMode="decimal" aria-label={label} onInput={(ev) => set((ev.target as HTMLInputElement).value)} onKeyDown={(ev) => { if (ev.key === 'Enter') save(); }} />
-  );
+  const unit = unitOf(store.exercise(l.exerciseId));
   return (
     <div class="note lift-note">
-      <div class="note-title">{e?.name}</div>
-      <div class="tr-line">
-        {input(weight, setWeight, 'Gewicht')}
-        <span class="tr-unit">{unitOf(e)} ×</span>
-        {input(reps, setReps, 'Wiederholungen')}
-        <span class="tr-unit">Wdh ×</span>
-        {input(sets, setSets, 'Sätze')}
-        <span class="tr-unit">Sätze</span>
-      </div>
-      <label class="note-row note-date">
-        <span class="note-label">Tag</span>
-        <input type="date" value={day} onChange={(ev) => setDay((ev.target as HTMLInputElement).value)} />
-      </label>
+      <div class="note-title">{store.exercise(l.exerciseId)?.name}</div>
+      {l.rows?.length ? (
+        <ol class="sets-done">
+          {l.rows.map((x, i) => (
+            <li key={`${i}/${l.rows!.length}`}>
+              <span class="sets-n">Satz {i + 1}</span>
+              <NumField value={x.w} label={`Satz ${i + 1}: Gewicht`} save={(w) => store.changeSet(l.id, i, { w })} />
+              <span class="tr-unit">{unit} ×</span>
+              <NumField value={x.r} count label={`Satz ${i + 1}: Wiederholungen`} save={(r) => store.changeSet(l.id, i, { r })} />
+              <span class="tr-unit">Wdh</span>
+              {l.rows!.length > 1 && (
+                <button type="button" class="note-clear" onClick={() => store.removeSet(l.id, i)} aria-label={`Satz ${i + 1} streichen`}>×</button>
+              )}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div class="tr-line">
+          <NumField value={l.weight} label="Gewicht" save={(weight) => store.updateLift(l.id, { weight })} />
+          <span class="tr-unit">{unit} ×</span>
+          <NumField value={l.reps} count label="Wiederholungen" save={(reps) => store.updateLift(l.id, { reps })} />
+          <span class="tr-unit">Wdh ×</span>
+          <NumField value={l.sets ?? null} count empty label="Sätze" save={(sets) => store.updateLift(l.id, { sets: sets || null })} />
+          <span class="tr-unit">Sätze</span>
+        </div>
+      )}
+      <DatePick key={l.day} class="note-row note-date" label="Tag" value={l.day} max={today} onPick={(day) => store.updateLift(l.id, { day })} />
       <div class="note-actions">
-        <button type="button" class="note-btn save" onClick={save}>speichern</button>
+        <button type="button" class="note-btn save" onClick={props.close}>speichern</button>
         <button
           type="button"
           class={`note-btn danger ${sure ? 'sure' : ''}`}
@@ -516,5 +536,24 @@ export function LiftNote(props: { id: string; close: () => void }) {
         >{sure ? 'wirklich löschen?' : 'löschen'}</button>
       </div>
     </div>
+  );
+}
+
+/** One number of a time (`count`: whole and above zero; `empty`: may be left out). What is no number is not taken. */
+function NumField(props: { value: number | null; label: string; count?: boolean; empty?: boolean; save: (n: number) => void }) {
+  const field = useField(props.value == null ? '' : num(props.value), (v) => {
+    if (props.empty && !v.trim()) { props.save(0); return; }
+    const n = parseNum(v);
+    if (Number.isNaN(n) || (props.count && Math.round(n) < 1)) return false;
+    props.save(props.count ? Math.round(n) : Math.round(n * 100) / 100);
+  });
+  return (
+    <input
+      class="tr-num"
+      {...field.on}
+      inputMode={props.count ? 'numeric' : 'decimal'}
+      onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur(); }}
+      aria-label={props.label}
+    />
   );
 }
