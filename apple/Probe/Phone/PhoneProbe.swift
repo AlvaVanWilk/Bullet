@@ -156,7 +156,8 @@ final class PhoneProbe: Probe {
         pause(4)
         picture("18-teilen-ios")
         XCTAssert(app.otherElements["ActivityListView"].exists || app.navigationBars["UIActivityContentView"].exists || app.collectionViews.count > 0, "the sheet for sharing")
-        tap("Schließen", "Close", within: 4, needed: false)
+        // (what lies open there does not stay for the next ones)
+        app.terminate()
     }
 
     /// The widget: chosen in the gallery, on the Home Screen, a box ticked there.
