@@ -253,8 +253,9 @@ Bedienung und Einrichtung: `README.md`.
   erledigt.“ und „Endspurt beenden“. Nichts kommt von selbst in den Tag.
   Im Endspurt Abgehaktes steht im Tag zusammengefasst (`foldRushDone`, `entry.rush`): ab zwei eine Zeile
   „Weihnachten · 7 erledigt“ mit Projektbild und Dreieck (anfangs zu, antippen klappt sie eingerückt aus),
-  unter den übrigen Aufgaben; auch in früheren Tagen und nach dem Ende des Endspurts. Von Hand in den Tag
-  Geschriebenes bleibt eine eigene Zeile.
+  unter den übrigen Aufgaben; auch in früheren Tagen und nach dem Ende des Endspurts. Ebenso alles aus einem
+  Projekt, das nur als erledigt in den Tag kam (`entry.retro`). Von Hand in den Tag Geschriebenes bleibt eine
+  eigene Zeile, außer am Tag, an dem das Projekt abgeschlossen wurde: dann kommt alles in die eine Zeile.
 - Strandkorb (`task.parked`, `src/ui/Parked.tsx`): ein Parkplatz ohne Scham für Aufgaben, die schon lange
   in der Liste stehen und drücken. „⛱ in den Strandkorb“ im Post-it (auch im Hinweis „oft mitgenommen“ und
   in der Mehrfachauswahl) → raus aus Masterliste, Kategorien, Projektseiten, Vorschlägen und Zettel „für

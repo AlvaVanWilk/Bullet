@@ -5,7 +5,7 @@
 // more (all of them only when asked). Done, the next one moves up. The order is the
 // person's (moved up with a tap); new ones go to the end, with "!" to the front.
 
-import { compareDays, parseDay, type DayKey } from './dates';
+import { compareDays, dayKey, parseDay, type DayKey } from './dates';
 import { isWaiting, type DayItem, type Snapshot } from './logic';
 import type { Entry, Project, Task } from './model';
 
@@ -96,13 +96,12 @@ export function rankForNew(tops: Task[], important: boolean): number | null {
 }
 
 /**
- * The project in whose spurt a task was ticked, going by its entry in the day it was done.
- * (Entries from before this was noted down count while the spurt goes on.)
+ * The project under whose line a task is folded, going by its entry in the day it was done:
+ * the one of the spurt it was ticked in. Entries from before that was noted down (and those
+ * done from the post-it) only say that they came into the day as done: then its project.
  */
-export function rushOfEntry(entry: Entry, task: Task, project: Project | undefined): string | null {
-  if (!entry.retro) return null;
-  if (entry.rush) return entry.rush;
-  return project?.rush && task.projectId === project.id && task.doneAt != null && task.doneAt >= project.rush.since ? project.id : null;
+export function rushOfEntry(entry: Entry, task: Task): string | null {
+  return entry.retro ? entry.rush ?? task.projectId ?? null : null;
 }
 
 /** From how many on the tasks done in a spurt are folded into one line of the day. */
@@ -110,7 +109,8 @@ const RUSH_FOLD = 2;
 
 /**
  * The rows of a day, with those ticked in a final spurt taken out and put together per
- * project (a single one stays a row). What was written into the day by hand stays there.
+ * project (a single one stays a row). What was written into the day by hand stays there,
+ * except on the day its project was finished: then all of it goes into the line.
  */
 export function foldRushDone<T extends { item: DayItem; placed: DayItem[] }>(
   s: Snapshot, day: DayKey, rows: T[],
@@ -125,7 +125,9 @@ export function foldRushDone<T extends { item: DayItem; placed: DayItem[] }>(
     if (state !== 'done' || row.placed.some((i) => i.state !== 'done')) continue;
     // (a deadline shown by itself has its entry, too, when it was ticked in the spurt)
     const entry = row.item.entry ?? entries.get(task.id);
-    const project = projects.get((entry && rushOfEntry(entry, task, projects.get(task.projectId ?? ''))) ?? '');
+    const own = projects.get(task.projectId ?? '');
+    const finished = own?.doneAt != null && dayKey(new Date(own.doneAt)) === day;
+    const project = finished ? own : projects.get((entry && rushOfEntry(entry, task)) ?? '');
     if (!project) continue;
     of.set(row, project);
     byProject.set(project, [...(byProject.get(project) ?? []), row]);

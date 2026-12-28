@@ -547,7 +547,7 @@ export class Store {
     const entries = [...this.records.values()].filter((r): r is Entry => r.type === 'entry' && !r.deleted);
     const inDay = (id: string, d: DayKey) => entries.find((e) => e.taskId === id && e.day === d);
     const old = inDay(taskId, from);
-    const rush = old ? rushOfEntry(old, task, this.project(task.projectId)) : null;
+    const rush = old ? rushOfEntry(old, task) : null;
     const writeIn = (id: string, d: DayKey, spurt: string | null) => {
       if (inDay(id, d)) return;
       const entry: Entry = { id: entryId(id, d), type: 'entry', updatedAt: 0, taskId: id, day: d, createdAt: this.now(), retro: true };
@@ -677,14 +677,6 @@ export class Store {
     const project = this.project(id);
     if (!project) return;
     const rush = until ? { until, since: project.rush?.since ?? this.now() } : null;
-    // over: what was ticked in it stays folded together in its days
-    if (!rush) {
-      for (const r of [...this.records.values()]) {
-        if (r.type !== 'entry' || r.deleted || !r.retro || r.rush) continue;
-        const task = this.task(r.taskId);
-        if (task && rushOfEntry(r, task, project)) this.put({ ...r, rush: id });
-      }
-    }
     this.put({ ...project, rush });
     this.changed(true);
   }

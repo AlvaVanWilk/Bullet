@@ -74,7 +74,7 @@ describe('a final spurt', () => {
     s.doneOn(c.id, day);
     s.toggleDone(d.id, day);
     expect(fold()).toEqual({ rows: ['D'], groups: [['Weihnachten', 3]] });
-    // entries from before the project was noted in them
+    // the spurt was over already before the project was noted in the entries
     for (const e of s.snapshot().entries) if (e.rush) s.records.set(e.id, { ...e, rush: undefined });
     s.setRush(p.id, null);
     expect(fold()).toEqual({ rows: ['D'], groups: [['Weihnachten', 3]] });
@@ -83,5 +83,8 @@ describe('a final spurt', () => {
     s.changeDoneDay(b.id, '2026-12-17');
     expect(fold()).toEqual({ rows: ['D', 'C'], groups: [] });
     expect(fold('2026-12-17')).toEqual({ rows: [], groups: [['Weihnachten', 2]] });
+    // the project finished today: what was written in by hand goes into the line, too (not in earlier days)
+    s.finishProject(p.id, true);
+    expect(fold()).toEqual({ rows: [], groups: [['Weihnachten', 2]] });
   });
 });
