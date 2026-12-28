@@ -534,6 +534,71 @@ describe('hiding appointments', () => {
     expect(s.task(cake.id)).toMatchObject({ link: now, deadline: '2026-10-25' });
     expect(s.task(gift.id)).toMatchObject({ link: now, deadline: '2026-10-20' });
   });
+  it('moves what prepares a yearly day to the occurrence nearest by, not into the past', () => {
+    const at = (today: string, date: string, tapped: string, to: string, yearly = true) => {
+      const s = makeStore();
+      s.today = () => today;
+      const sp = s.addSpecial('Fest', date, yearly)!;
+      const t = s.addTask('Kuchen', null, { link: { key: specialLinkKey(sp.id, tapped), title: 'Fest', day: tapped }, deadline: tapped })!;
+      s.updateSpecial(sp.id, { date: to });
+      expect(s.task(t.id)!.link!.key).toBe(specialLinkKey(sp.id, s.task(t.id)!.link!.day));
+      return s.task(t.id)!.deadline;
+    };
+    // over the turn of the year, forth and back
+    expect(at('2026-12-28', '2026-12-30', '2026-12-30', '2026-01-02')).toBe('2027-01-02');
+    expect(at('2026-12-28', '2026-01-02', '2027-01-02', '2026-12-30')).toBe('2026-12-30');
+    expect(at('2026-12-31', '2026-01-02', '2027-01-02', '2026-12-30')).toBe('2027-12-30');
+    // prepared a year ahead, it stays there
+    expect(at('2026-10-01', '2020-10-24', '2027-10-24', '2020-10-26')).toBe('2027-10-26');
+    // the 29th of February falls on the 28th
+    expect(at('2026-12-28', '2024-02-20', '2027-02-20', '2024-02-29')).toBe('2027-02-28');
+    // once only: where it is now
+    expect(at('2026-12-28', '2026-12-30', '2026-12-30', '2027-01-08', false)).toBe('2027-01-08');
+  });
+  it('lets what was done on the Watch count like what is done here, once', () => {
+    const now = new Date('2026-12-28T12:00:00').getTime();
+    const s = new Store(() => now);
+    s.persist = false;
+    const e = s.addExercise('Beinpresse')!;
+    const tasks = Array.from({ length: 5 }, (_, i) => s.addTask(`Aufgabe ${i}`)!);
+    s.acknowledge(s.pendingChanges(), 7);
+    const awards = () => s.snapshot().awards.map((a) => a.milestone).sort();
+    const elsewhere = tasks.map((t) => ({ ...t, doneAt: now, doneDay: '2026-12-28', updatedAt: now + 60000 }));
+    s.applyRemote(elsewhere.slice(0, 4));
+    s.lookElsewhere();
+    expect(awards()).toEqual([]);
+    s.applyRemote([elsewhere[4], { id: 'l', type: 'lift', updatedAt: now, createdAt: now, exerciseId: e.id, day: '2026-12-28', weight: 60, reps: 8, sets: 1 }]);
+    s.lookElsewhere();
+    expect(awards()).toEqual(['fuenf', 'training']);
+    expect(s.pendingChanges().map((r) => r.type)).toEqual(['award', 'award']);
+    // the same again, and an award that comes along with it: nothing new
+    s.acknowledge(s.pendingChanges(), 8);
+    s.applyRemote(elsewhere);
+    s.lookElsewhere();
+    expect(s.pendingChanges()).toEqual([]);
+    // long ago: no news any more
+    const old = new Store(() => now + 5 * 86400000);
+    old.persist = false;
+    old.lastSeq = 3;
+    old.applyRemote(elsewhere);
+    old.lookElsewhere();
+    expect(old.snapshot().awards).toEqual([]);
+  });
+  it('puts a new task into the list when what it was written for is gone', () => {
+    const s = makeStore();
+    const p = s.addProject('Garten')!;
+    const a = s.addArea(p.id, 'Beete')!;
+    const c = s.addCategory('Haus')!;
+    s.deleteArea(a.id);
+    expect(s.addTask('Säen', null, { projectId: p.id, areaId: a.id })).toMatchObject({ projectId: p.id, areaId: null });
+    s.deleteProject(p.id);
+    expect(s.addTask('Jäten', null, { projectId: p.id, areaId: a.id })).toMatchObject({ projectId: null, areaId: null });
+    s.deleteCategory(c.id);
+    expect(s.addTask('Fegen', c.id)!.categoryId).toBeNull();
+    const t = s.addTask('Umzug')!;
+    s.deleteTask(t.id);
+    expect(s.addTask('Kisten', null, { parentId: t.id })!.parentId).toBeNull();
+  });
   it('counts a part of a task that stands in today as standing there, too', () => {
     const s = makeStore();
     const today = '2026-10-14';

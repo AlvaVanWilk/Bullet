@@ -11,7 +11,7 @@ export type DayFormat = 'zahl' | 'tag';
 /** How the heading of a day is set off. */
 export type DayStyle = 'marker' | 'woche' | 'linie' | 'striche' | 'rahmen' | 'ohne';
 export type CalendarRole = 'termine' | 'besonderes' | 'aus';
-export type ReminderMode = 'google' | 'eve';
+export type ReminderMode = 'google' | 'eve' | 'none';
 
 interface Base {
   id: string;
@@ -67,6 +67,8 @@ export interface Task extends Base {
   parentId?: string | null;
   /** Lies with someone else for now ("wartet auf …"): who, and since when. */
   pending?: Pending | null;
+  /** On whom it waited last, and when that was written: the name is offered again (`pendingNames`). */
+  waitedOn?: { who: string; at: number };
   /**
    * Done or given away together with its task (the question when that was
    * done): opened again, the task takes it back. `at` is the task's doneAt.
@@ -234,8 +236,6 @@ export interface Settings extends Base {
   followUpsAdopted: boolean;
   /** Decoration: milestones give stamps, stickers and doodles to stick on the page. */
   deco: boolean;
-  /** Whom something waited on ("wartet auf …"), the last one first: offered again. */
-  waitedOn?: string[];
   /** Body weight for the levels of the training (none: about the average). */
   bodyWeight?: number | null;
   /** Minutes for the household on each weekday, Monday first. */

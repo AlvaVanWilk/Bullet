@@ -103,7 +103,6 @@ export function useOffers(p: Line) {
   const create = () => { submit(); setPick(-1); };
   const enter = () => { if (pick >= 0 && found[pick]) take(found[pick]); else create(); };
   return {
-    enter,
     /** for the input */
     on: {
       ref: input,
@@ -114,13 +113,14 @@ export function useOffers(p: Line) {
       spellcheck: true,
       onInput: (e: Event) => write((e.currentTarget as HTMLInputElement).value),
       onKeyDown: (e: KeyboardEvent) => {
-        if (movePick(e, found.length, setPick) || e.isComposing) return;
-        if (e.key === 'Escape') { write(''); (e.currentTarget as HTMLInputElement).blur(); }
-        else if (e.key === 'Enter') enter();
-        else return;
+        if (movePick(e, found.length, setPick) || e.key !== 'Escape') return;
         e.preventDefault();
+        write('');
+        (e.currentTarget as HTMLInputElement).blur();
       },
     },
+    /** for the form around it: Enter (not the key itself: the iPad's keyboard first puts its correction in) */
+    onSubmit: (e: Event) => { e.preventDefault(); enter(); },
     /** for the list of offers below it */
     offers: { text, found, pick, onNew: create, onTake: take },
   };
@@ -128,10 +128,10 @@ export function useOffers(p: Line) {
 
 /** A line on a page (category, project): while typing, matching tasks are offered, a tap takes one there instead. */
 export function AddLine(props: Line & { placeholder: string; head: string }) {
-  const { on, offers, enter } = useOffers(props);
+  const { on, offers, onSubmit } = useOffers(props);
   return (
     <div class="suggest">
-      <form class="new-line" onSubmit={(e) => { e.preventDefault(); enter(); }}>
+      <form class="new-line" onSubmit={onSubmit}>
         <span class="new-line-mark" aria-hidden="true">+</span>
         <input {...on} placeholder={props.placeholder} aria-label={props.placeholder} />
       </form>
@@ -142,10 +142,12 @@ export function AddLine(props: Line & { placeholder: string; head: string }) {
 
 /** The same on a post-it (parts of a task, what comes after it, what prepares an appointment). */
 export function NoteLine(props: Line & { placeholder: string; label: string; head?: string }) {
-  const { on, offers } = useOffers(props);
+  const { on, offers, onSubmit } = useOffers(props);
   return (
     <>
-      <input class="prep-new" {...on} placeholder={props.placeholder} aria-label={props.label} />
+      <form class="prep-line" onSubmit={onSubmit}>
+        <input class="prep-new" {...on} placeholder={props.placeholder} aria-label={props.label} />
+      </form>
       <SuggestList {...offers} head={props.head ?? ''} />
     </>
   );

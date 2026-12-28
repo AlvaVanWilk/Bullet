@@ -169,8 +169,9 @@ function deadlineBody(task: Task, reminders: ReminderMode) {
     end: { date: addDays(task.deadline!, 1) },
     transparency: 'transparent',
     // A whole-day event: "eve" rings at 18:00 the day before (6 hours before
-    // midnight); "google" uses the notifications set for the calendar Bullet.
-    reminders: done
+    // midnight); "google" uses the notifications set for the calendar Bullet; "none": the
+    // calendar stays silent (the app on the iPhone or iPad reminds by itself).
+    reminders: done || reminders === 'none'
       ? { useDefault: false, overrides: [] }
       : reminders === 'google'
         ? { useDefault: true }

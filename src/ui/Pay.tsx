@@ -30,7 +30,8 @@ function savePay(taskId: string, patch: Partial<Payment>) {
 export function PaySection(props: { task: Task }) {
   const task = props.task;
   const photos = task.photos ?? [];
-  const [opened, setOpened] = useState(false);
+  // (emptied field by field while one writes, it stays open)
+  const [opened, setOpened] = useState(!!task.pay);
   const [reading, setReading] = useState<number | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const field = (key: keyof Payment) => useField(task.pay?.[key] ?? '', (v) => savePay(task.id, { [key]: v }));

@@ -132,7 +132,6 @@
 /* a day to pick, with its little "ok" */
 .date-pick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .date-pick label { display: inline-flex; align-items: center; gap: 8px; }
-.note-date.date-pick label > span { font-family: var(--clean); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
 .note-date input[type='date'] {
   font-family: var(--clean);
   font-size: 15px;
@@ -402,6 +401,11 @@
   min-height: 44px;
   font-size: 19px;
 }
+.remind-row label { display: inline-flex; align-items: center; gap: 8px; }
+.remind-row .choice { margin-left: auto; }
+.remind-row label.off { color: var(--ink-soft); }
+.remind-row input { font: inherit; padding: 2px 6px; border: 1px solid rgba(43, 43, 48, 0.3); border-radius: 8px; background: rgba(255, 255, 255, 0.6); color: inherit; }
+.remind-row label.off input { opacity: 0.55; }
 /* the ways to set off a day, each shown as it looks */
 .day-samples { display: flex; flex-direction: column; gap: 6px; }
 .day-sample {

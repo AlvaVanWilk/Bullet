@@ -6,7 +6,7 @@ import { compareDays, dayKey, type DayKey } from '../lib/dates';
 import { newId, stableId } from '../lib/ids';
 import { readBang } from '../lib/bang';
 import { nextFreeColor, PROJECT_COLORS, projectInk } from '../lib/colors';
-import { canBeSubtask, deadlineFor, isWaiting, specialLinkKey, wouldLoop, type Snapshot } from '../lib/logic';
+import { canBeSubtask, deadlineFor, isWaiting, movedOccurrence, specialLinkKey, wouldLoop, type Snapshot } from '../lib/logic';
 import { milestone, reachedOnChore, reachedOnDone, reachedOnLift, reachedOnNewDay, reachedOnProject, type Reached } from '../lib/milestones';
 import {
   DEFAULT_SETTINGS, SETTINGS_ID,
@@ -30,6 +30,17 @@ type Listener = () => void;
 const ARRIVING_MS = 15 * 60 * 1000;
 /** … if no more than these arrive at once. */
 const ARRIVING_MAX = 5;
+
+/** What was done elsewhere longer ago than this is no news any more. */
+const ELSEWHERE_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** Something done, ticked or trained that was not before. */
+function isFeat(r: AnyRecord, was: AnyRecord | undefined): boolean {
+  if (r.deleted) return false;
+  if (r.type === 'task') return r.doneAt != null && !(was?.type === 'task' && was.doneAt != null);
+  if (r.type === 'choretick') return r.done && !(was?.type === 'choretick' && was.done);
+  return r.type === 'lift';
+}
 
 /** The one smart task of the household (the same id on every device). */
 export const CHORE_TASK_ID = 'haushalt';
@@ -58,6 +69,8 @@ export class Store {
   records = new Map<string, AnyRecord>();
   dirty = new Set<string>();
   lastSeq = 0;
+  /** done, ticked or trained on another device and not looked at yet (see lookElsewhere) */
+  private elsewhere = new Set<string>();
   version = 0;
   /** Ids written just now, so the page can play the writing animation once. */
   fresh = new Map<string, number>();
@@ -190,8 +203,17 @@ export class Store {
     // an "!" written with it: important (and taken off the words)
     const { text: clean, important } = readBang(text);
     if (!clean) return null;
+    // what it was to belong to may be gone by now (deleted while these words stood on its line)
+    const live = (id: string | null | undefined) => {
+      const r = id ? this.records.get(id) : undefined;
+      return !!r && !r.deleted;
+    };
+    extra = { ...extra };
+    if (extra.projectId && !live(extra.projectId)) Object.assign(extra, { projectId: null, areaId: null });
+    if (extra.areaId && !live(extra.areaId)) extra.areaId = null;
+    if (extra.parentId && !live(extra.parentId)) extra.parentId = null;
     // written into a project without a category of its own: it takes the project's
-    const category = categoryId ?? (extra.projectId ? this.project(extra.projectId)?.categoryId ?? null : null);
+    const category = (live(categoryId) ? categoryId : null) ?? (extra.projectId ? this.project(extra.projectId)?.categoryId ?? null : null);
     const task: Task = {
       id: newId(), type: 'task', updatedAt: 0, text: clean, categoryId: category, important,
       deadline: null, createdAt: this.now(), doneAt: null, doneDay: null, ...extra,
@@ -290,18 +312,10 @@ export class Store {
         ...t,
         pending: clean ? (t.pending?.who === clean ? { ...t.pending } : { who: clean, since: this.now() }) : null,
         byParent: null,
+        ...(clean ? { waitedOn: { who: clean, at: this.now() } } : {}),
       });
     }
-    if (clean) this.rememberWho(clean);
     this.changed(true);
-  }
-
-  /** A name once written is offered again, also when nothing waits on it any more. */
-  private rememberWho(who: string) {
-    const known = this.settings.waitedOn ?? [];
-    const same = (n: string) => n.toLowerCase() === who.toLowerCase();
-    if (known[0] && same(known[0])) return;
-    this.updateSettings({ waitedOn: [who, ...known.filter((n) => !same(n))].slice(0, 12) });
   }
 
   /**
@@ -1284,12 +1298,13 @@ export class Store {
     if (r?.type !== 'special' || r.deleted) return;
     const next = { ...r, ...patch };
     this.put(next);
+    const today = this.today();
     // the tasks that prepare it go along: they carry its name, and its new day (as their
     // deadline, too, if they have none of their own)
     for (const t of [...this.records.values()]) {
       if (t.type !== 'task' || t.deleted || !t.link?.key.startsWith(specialLinkKey(id, ''))) continue;
       const was = t.link.day;
-      const day = next.date === r.date ? was : r.yearly ? was.slice(0, 4) + next.date.slice(4) : next.date;
+      const day = next.date === r.date ? was : movedOccurrence(was, next, today);
       this.put({
         ...t,
         link: { key: specialLinkKey(id, day), title: next.text, day },
@@ -1394,18 +1409,42 @@ export class Store {
     let any = false;
     const arriving: string[] = [];
     for (const r of records) {
-      const known = this.records.has(r.id);
-      if (isNewer(r, this.records.get(r.id))) {
+      const was = this.records.get(r.id);
+      if (isNewer(r, was)) {
         this.records.set(r.id, r);
         this.dirty.delete(r.id);
         any = true;
-        if (!known && this.lastSeq > 0 && r.type === 'task' && !r.deleted && Math.abs(this.clock() - r.createdAt) < ARRIVING_MS) {
+        if (this.lastSeq > 0 && this.clock() - r.updatedAt < ELSEWHERE_MS && isFeat(r, was)) this.elsewhere.add(r.id);
+        if (!was && this.lastSeq > 0 && r.type === 'task' && !r.deleted && Math.abs(this.clock() - r.createdAt) < ARRIVING_MS) {
           arriving.push(r.id);
         }
       }
     }
     if (arriving.length <= ARRIVING_MAX) for (const id of arriving) this.markFresh(id);
     if (any) this.changed(false);
+  }
+
+  /**
+   * After a sync: what was done, ticked or trained on the Watch, in a widget or by a reminder reaches
+   * its milestones, too (another open page sees to that itself, its awards come along).
+   */
+  lookElsewhere() {
+    if (!this.elsewhere.size) return;
+    const snap = this.snapshot();
+    const today = this.today();
+    const before = this.dirty.size;
+    for (const id of this.elsewhere) {
+      const r = this.records.get(id);
+      if (r?.type === 'task' && !r.deleted && r.doneAt != null) this.grant(reachedOnDone(snap, r, today, r.doneAt));
+      else if (r?.type === 'lift' && !r.deleted) this.grant(reachedOnLift(snap, r, this.settings.bodyWeight ?? null));
+      else if (r?.type === 'choretick' && !r.deleted && r.done) {
+        const chore = this.chore(r.choreId);
+        const waited = chore && r.before?.lastDone && r.before.lastDone < r.day ? urgency({ ...chore, ...r.before }, r.day) : 0;
+        this.grant(reachedOnChore(snap, r.day, waited));
+      }
+    }
+    this.elsewhere.clear();
+    if (this.dirty.size !== before) this.changed(true);
   }
 
   pendingChanges(): AnyRecord[] {

@@ -187,7 +187,7 @@ Bedienung und Einrichtung: `README.md`.
   noch aus.
 - „Wartet auf …“ (`task.pending`: wer, seit wann): Eine Aufgabe liegt bei jemand anderem
   (abgegeben, Antwort steht aus). Im Post-it setzen (Namen von früher als Chips, die letzten zwölf,
-  `settings.waitedOn`, auch wenn nichts mehr bei ihnen liegt) und mit „×“ zurücknehmen. Sanduhr im Kästchen (auch an vergangenen Tagen statt des Strichs), in
+  `task.waitedOn`, auch wenn nichts mehr bei ihnen liegt) und mit „×“ zurücknehmen. Sanduhr im Kästchen (auch an vergangenen Tagen statt des Strichs), in
   den Listen blass mit Sanduhr statt Punkt und „· wer“ dahinter; Deadlines wandern weiter.
   Seite „Wartet“ (Lasche mit Sanduhr): eine Fineliner-Box pro Person, „seit …“. Erledigt
   → wartet nicht mehr. Nachhaken (`waitsTooLong`): nach 10 Tagen (nach dem letzten Nachfragen: 7,
@@ -363,7 +363,8 @@ Bedienung und Einrichtung: `README.md`.
   (`useEsc`). Sonst geht Getipptes nie verloren (`src/ui/fields.tsx`): Felder schreiben beim Verlassen, beim
   Schließen und wenn die App in den Hintergrund geht zurück; eine Schreibzeile, die mit Geschriebenem
   verschwindet (Seite verlassen, Zettel zu), schreibt es wie mit Enter – nur die Zeile unter heute behält es,
-  bis man wiederkommt (nichts kommt von selbst in den Tag).
+  bis man wiederkommt (nichts kommt von selbst in den Tag). Ein im Kalenderblatt gewählter Tag (`DatePick`)
+  gilt mit „ok“ und auch, wenn der Zettel zugeht. Abmelden mit angefangenem Text fragt nach.
 - Aufgaben mit Notiz tragen ein kleines handgeschriebenes „i“. Mit Maus oder Trackpad: Ruht der Zeiger kurz auf einer Aufgabe mit Notiz, steht die Notiz
   auf einem kleinen Zettel daneben (`NoteHover.tsx`, Zeilen mit `data-note`).
 - Kategorien: Farbklecks und ein selbst gewähltes Symbol (`category.icon`, die Dinge der
@@ -374,8 +375,8 @@ Bedienung und Einrichtung: `README.md`.
   am Ende der Masterliste, „wichtig“ vorne → „!“. Jede Person hat einen eigenen Schlüssel
   (Einstellungen → Konto), erneuerbar und abschaltbar; wer nicht mehr zur Familie gehört,
   kommt auch mit dem Schlüssel nicht mehr hinein. Feldnamen tolerant („Schlüssel“,
-  „Text“). Ohne Neustart: Solange Bullet vorn ist, gleicht es alle 20 s ab, außerdem
-  beim ersten Tippen nach einer Pause; neue Aufgaben von woanders schreiben sich dann
+  „Text“). Ohne Neustart: Solange Bullet vorn ist, gleicht es alle 20 s ab (alle 5 s,
+  solange es in Gebrauch ist), außerdem beim ersten Tippen nach einer Pause; neue Aufgaben von woanders schreiben sich dann
   sichtbar in die Liste. Erinnerungen von Apple liest eine Web-App nicht.
 - Haushalt (`chore`, `choreday`, `src/lib/chores.ts`, `src/ui/Household.tsx`): Lasche mit einem
   gezeichneten Haus (kein Eimer). Die Seite ist eine Journal-Doppelseite aus Fineliner-Boxen mit

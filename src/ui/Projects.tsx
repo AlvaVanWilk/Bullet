@@ -17,7 +17,7 @@ import { store } from '../store/store';
 import { ColorWheel } from './ColorWheel';
 import { clickSuppressed, startDrag } from './drag';
 import { DrawPad } from './DrawPad';
-import { TextArea, useField } from './fields';
+import { TextArea, useField, writeLines } from './fields';
 import { FollowRows, FollowToggle, useFolds, type Folds } from './Follow';
 import { useGridRows } from './gridRows';
 import { DogEar, IdeaSheet } from './Ideas';
@@ -269,7 +269,7 @@ export function ProjectList() {
               {p.doneAt == null && total > done && <span class="cat-count">{total - done}</span>}
               {/* nothing left to do in it: it can be finished right here */}
               {p.doneAt == null && isEmptyProject(snap, p.id) && (
-                <button type="button" class="proj-finish" onClick={() => store.finishProject(p.id, true)}>abschließen</button>
+                <button type="button" class="proj-finish" onClick={() => { if (!enterLines(p.id)) store.finishProject(p.id, true); }}>abschließen</button>
               )}
             </li>
           );
@@ -839,24 +839,30 @@ export function ProjectSelect(props: { task: Task }) {
   );
 }
 
+const stillOpen = (id: string) => store.snapshot().tasks.filter((t) => !t.deleted && t.projectId === id && t.doneAt == null).length;
+
+/** Before a project is finished: what still stands on a line of its page is one of its tasks. How many are open then. */
+function enterLines(id: string): number {
+  writeLines(`project|${id}`, `slip|${id}`, ...projectAreas(store.snapshot(), id).map((a) => `area|${a.id}`));
+  return stillOpen(id);
+}
+
 /**
  * "Projekt abschließen": with tasks still open it asks once (they would leave the
  * master list with the project); finished, "wieder öffnen".
  */
 function FinishButton(props: { project: Project }) {
-  const snap = useStore();
+  useStore();
   const p = props.project;
-  const [sure, setSure] = useState(false);
-  const open = snap.tasks.filter((t) => !t.deleted && t.projectId === p.id && t.doneAt == null).length;
-  // something changed (or a while passed) since it asked: it asks anew
+  const open = stillOpen(p.id);
+  // how many were open when it asked: with another number, or after a while, it asks anew
+  const [asked, setAsked] = useState(0);
+  const sure = asked > 0 && asked === open;
   useEffect(() => {
-    setSure(false);
-  }, [open, p.doneAt]);
-  useEffect(() => {
-    if (!sure) return;
-    const timer = setTimeout(() => setSure(false), 8000);
+    if (!asked) return;
+    const timer = setTimeout(() => setAsked(0), 8000);
     return () => clearTimeout(timer);
-  }, [sure]);
+  }, [asked]);
   if (p.doneAt != null) {
     return <button type="button" class="note-btn" onClick={() => store.finishProject(p.id, false)}>wieder öffnen</button>;
   }
@@ -865,7 +871,9 @@ function FinishButton(props: { project: Project }) {
       type="button"
       class={`note-btn ${sure ? 'sure' : ''}`}
       onClick={() => {
-        if (open && !sure) { setSure(true); return; }
+        const left = enterLines(p.id);
+        if (left && !(sure && left === asked)) { setAsked(left); return; }
+        setAsked(0);
         store.finishProject(p.id, true);
       }}
     >

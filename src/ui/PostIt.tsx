@@ -9,7 +9,7 @@ import { CATEGORY_COLORS, categoryColor } from '../lib/colors';
 import { eventStartDay } from '../google/events';
 import { addDays, compareDays, parseDay, shortWeekday, timeLabel, weekdayName, type DayKey } from '../lib/dates';
 import {
-  carriedCount, carryHintDue, dayItems, deadlineShowsOn, entriesByTask, isOpenToday, isWaiting, liveCategories, pendingNames, prepRows, prepSuggestions, seriesKey,
+  carriedCount, carryHintDue, dayItems, deadlineShowsOn, entriesByTask, isOpenToday, isWaiting, liveCategories, movedOccurrence, pendingNames, prepRows, prepSuggestions, seriesKey,
   specialLinkKey,
 } from '../lib/logic';
 import type { CalEvent, Special, Task, TaskLink } from '../lib/model';
@@ -17,7 +17,7 @@ import { store } from '../store/store';
 import { ui, useEsc, useStore, useToday, useUi, type PostItTarget } from './state';
 import { sinceLabel } from './Waiting';
 import { deleteTask } from '../photos';
-import { atOnce, beforeHiding, DatePick, TextArea, useField, useFocusFirst, useLine } from './fields';
+import { atOnce, beforeHiding, DatePick, TextArea, useField, useFocusFirst, useLine, writeLines } from './fields';
 import { Hourglass } from './ink';
 import { CategorySymbol, SYMBOLS } from './ProjectIcon';
 import { FollowSection } from './Follow';
@@ -223,6 +223,8 @@ function TaskNote(props: { target: Extract<PostItTarget, { kind: 'task' }>; clos
   // in a package that runs: no beach chair, no deleting for two hours
   const locked = task.doneAt == null && store.giftLocked(task.id);
   const finish = (day: DayKey) => {
+    // (a part still on its line belongs to what is asked about then)
+    writeLines(`parts|${task.id}`);
     store.doneOn(task.id, day);
     props.close();
   };
@@ -476,13 +478,20 @@ export function WhoPicker(props: {
 /** On which day a task was done that stands in no day (today, the six days before, or earlier). */
 function DonePicker(props: { today: DayKey; /** the day it says now */ current?: DayKey; onPick: (day: DayKey) => void }) {
   const days = [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(props.today, -n));
+  // (the first one counts: closing the note brings no second one)
+  const said = useRef(false);
+  const pick = (day: DayKey) => {
+    if (said.current) return;
+    said.current = true;
+    props.onPick(day);
+  };
   const label = (day: DayKey, i: number) => (i === 0 ? 'heute' : i === 1 ? 'gestern' : `${shortWeekday(day)} ${parseDay(day).getDate()}.`);
   return (
     <div class="note-when">
       <span class="note-label">Wann erledigt?</span>
       <div class="note-when-days">
         {days.map((day, i) => (
-          <button key={day} type="button" class={`chip ${day === props.current ? 'on' : ''}`} onClick={() => props.onPick(day)}>{label(day, i)}</button>
+          <button key={day} type="button" class={`chip ${day === props.current ? 'on' : ''}`} onClick={() => pick(day)}>{label(day, i)}</button>
         ))}
       </div>
       <DatePick
@@ -491,7 +500,7 @@ function DonePicker(props: { today: DayKey; /** the day it says now */ current?:
         name="früher erledigt, am"
         max={props.today}
         value={props.current && compareDays(props.current, addDays(props.today, -7)) <= 0 ? props.current : null}
-        onPick={props.onPick}
+        onPick={pick}
       />
     </div>
   );
@@ -505,7 +514,7 @@ function EventNote(props: { event: CalEvent; close: () => void }) {
     <div class="note">
       <div class="note-event">{ev.title}</div>
       <div class="note-label">{when}</div>
-      <PrepList link={{ key: ev.id, title: ev.title, day: eventStartDay(ev) }} />
+      <PrepList line={ev.id} link={() => ({ key: ev.id, title: ev.title, day: eventStartDay(ev) })} />
       <p class="note-hint">Ausblenden zeigt den Termin in Bullet nicht mehr an. Im Google-Kalender bleibt er, wie er ist.</p>
       <div class="note-actions">
         <button
@@ -541,12 +550,13 @@ function shortDate(day: DayKey): string {
  * in the master list, with the appointment's day as its deadline. While typing,
  * matching tasks that already exist are offered; picking one adds it instead.
  */
-function PrepList(props: { link: TaskLink }) {
+function PrepList(props: { line: string; /** as it is when asked (its day may be moved on the same note) */ link: () => TaskLink }) {
   const snap = useStore();
   const today = useToday();
-  const rows = prepRows(snap, props.link.key);
+  const link = props.link();
+  const rows = prepRows(snap, link.key);
   // Once the day is over there is nothing left to prepare (a new task would be overdue at once).
-  const over = compareDays(props.link.day, today) < 0;
+  const over = compareDays(link.day, today) < 0;
   if (over && !rows.length) return null;
 
   return (
@@ -569,13 +579,16 @@ function PrepList(props: { link: TaskLink }) {
       )}
       {!over && (
         <NoteLine
-          line={`prep|${props.link.key}`}
+          line={`prep|${props.line}`}
           placeholder={rows.length ? 'noch etwas …' : 'Was ist vorher zu tun?'}
           label="Aufgabe zum Vorbereiten"
           head="in der Liste – antippen zum Dazunehmen:"
-          find={(text) => prepSuggestions(snap, props.link.key, text, Date.now())}
-          onAdd={(text) => store.addTask(text, null, { deadline: props.link.day, link: props.link })}
-          onTake={(t) => store.linkTask(t.id, props.link)}
+          find={(text) => prepSuggestions(snap, link.key, text, Date.now())}
+          onAdd={(text) => {
+            const to = props.link();
+            store.addTask(text, null, { deadline: to.day, link: to });
+          }}
+          onTake={(t) => store.linkTask(t.id, props.link())}
         />
       )}
     </div>
@@ -672,6 +685,17 @@ function SpecialNote(props: { id: string | null; date?: string; close: () => voi
   // changed here is written (not over what came from another device meanwhile).
   const said = useRef({ id, now, before: now }).current;
   said.now = now;
+  // The occurrence of a yearly one that was tapped is what its tasks prepare; when the special is
+  // moved (here or elsewhere), it goes along as they do.
+  const tapped = useRef({ of: existing?.date, day: props.date ?? existing?.date ?? today }).current;
+  const link = (): TaskLink => {
+    const sp = store.records.get(said.id!) as Special;
+    if (sp.date !== tapped.of) {
+      tapped.day = tapped.of ? movedOccurrence(tapped.day, sp, today) : sp.date;
+      tapped.of = sp.date;
+    }
+    return { key: specialLinkKey(sp.id, tapped.day), title: sp.text, day: tapped.day };
+  };
   const save = () => {
     const { text, date, yearly } = said.now;
     const { before } = said;
@@ -712,7 +736,7 @@ function SpecialNote(props: { id: string | null; date?: string; close: () => voi
         <input type="checkbox" checked={now.yearly} onChange={(e) => set({ ...now, yearly: e.currentTarget.checked })} />
         <span>jedes Jahr</span>
       </label>
-      {existing && <PrepList link={specialLink(existing, props.date ?? existing.date)} />}
+      {existing && <PrepList line={existing.id} link={link} />}
       <div class="note-actions">
         <button type="button" class="note-btn save" onClick={finish}>{existing ? 'speichern' : 'eintragen'}</button>
         {existing && (
@@ -729,9 +753,4 @@ function SpecialNote(props: { id: string | null; date?: string; close: () => voi
       </div>
     </div>
   );
-}
-
-/** A yearly special is prepared anew each year, so the link names the day it falls on. */
-function specialLink(sp: Special, day: DayKey): TaskLink {
-  return { key: specialLinkKey(sp.id, day), title: sp.text, day };
 }

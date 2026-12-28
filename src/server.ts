@@ -3,7 +3,7 @@
 
 import { inApp, offerToApp, tellApp } from './native';
 import { clearPhotos, unsentPhotos, uploadPending } from './photos';
-import { forgetDrafts, readLocal, writeLocal } from './store/local';
+import { begunWords, forgetDrafts, readLocal, writeLocal } from './store/local';
 import { store } from './store/store';
 
 export interface User {
@@ -136,7 +136,12 @@ export async function connect(fromApp?: { ticket: string; secret: string }): Pro
     // The data on this device belongs to whoever signed in last (kept even when that session ran out):
     // someone else signing in starts from an empty page and never sees or takes over that data.
     const owner = readLocal<string | null>('owner', known?.email ?? null);
-    if (owner ? owner !== status.user.email : !store.isEmpty()) await clearDevice();
+    if (owner ? owner !== status.user.email : !store.isEmpty()) {
+      // (in the app the page of the one before is still open: it starts anew, and nothing begun on it
+      // gets into the journal of the next one)
+      if (fromApp) { location.reload(); return; }
+      await clearDevice();
+    }
     writeLocal('owner', status.user.email);
     writeLocal('user', status.user);
     void navigator.storage?.persist?.().catch(() => {});
@@ -179,9 +184,14 @@ export function signIn(hint?: string) {
 export async function signOut(): Promise<void> {
   await syncNow();
   await uploadPending();
-  // what could not be sent yet would be gone with the local data
+  // what could not be sent yet, or stands begun on a line, would be gone with the local data
   const unsent = store.pendingChanges().length + unsentPhotos();
-  if (unsent && !confirm(`${unsent === 1 ? 'Eine Änderung ist' : `${unsent} Änderungen sind`} noch nicht abgeglichen (kein Netz?). Trotzdem abmelden? Sie gehen dann verloren.`)) return;
+  const begun = begunWords();
+  const lost = [
+    unsent && `${unsent === 1 ? 'Eine Änderung ist' : `${unsent} Änderungen sind`} noch nicht abgeglichen (kein Netz?).`,
+    begun.length && `Angefangen und nicht eingetragen: ${begun.map((t) => `„${t}“`).join(', ')}.`,
+  ].filter(Boolean);
+  if (lost.length && !confirm(`${lost.join('\n')}\nTrotzdem abmelden? Das geht dann verloren.`)) return;
   try {
     await api('logout');
   } catch {
@@ -201,7 +211,7 @@ offerToApp({
     if (state.mode === 'signedOut') setState({ ...state, note });
   },
   sync: () => void syncNow(),
-  apply: (records) => store.applyRemote(records),
+  apply: (records) => { store.applyRemote(records); store.lookElsewhere(); },
 });
 
 // --- sync ----------------------------------------------------------------------
@@ -300,6 +310,7 @@ async function runSync(): Promise<void> {
       if (pending.length > sent.length) syncAgain = true;
       if (state.mode === 'signedIn' && state.offline) setState({ ...state, offline: false });
     } while (syncAgain);
+    store.lookElsewhere();
     if (any) void tellApp({ kind: 'synced' });
     if (any || Date.now() - lastTold >= POLL_MS - 500) {
       lastTold = Date.now();

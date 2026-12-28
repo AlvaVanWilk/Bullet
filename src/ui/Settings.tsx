@@ -8,6 +8,7 @@ import { cachedCalendars, calendarName, loadCalendars, roleOf } from '../google/
 import { COVER_COLORS, coverColor } from '../lib/colors';
 import { FONTS } from '../lib/fonts';
 import type { CalendarRole, ColorMode, DayFormat, DayStyle, PaperStyle, ReminderMode, Settings } from '../lib/model';
+import { inApp, tellApp, type Reminders } from '../native';
 import { api, ApiError, signIn, signOut } from '../server';
 import { STAGE } from '../stage';
 import { readLocal, writeLocal } from '../store/local';
@@ -373,20 +374,25 @@ function CalendarTab(props: { s: Settings }) {
         )}
       </Field>
 
+      {inApp && <DeviceReminders calendar={s.reminders !== 'none'} />}
       <Field
-        label="Erinnerung an Deadlines"
+        label={inApp ? 'Erinnerung über Google Kalender' : 'Erinnerung an Deadlines'}
         note={
           <>
-            Jede Deadline steht als ganztägiger Termin im Kalender „Bullet“. Für zwei Erinnerungen
-            (am Vortag und am Tag selbst) in Google Kalender unter Einstellungen → Bullet →
-            „Benachrichtigungen für ganztägige Termine“ zum Beispiel „1 Tag vorher um 18:00“ und
-            „Am selben Tag um 08:00“ eintragen. Google lässt eine Erinnerung am selben Tag nur so zu.
+            Jede Deadline steht als ganztägiger Termin im Kalender „Bullet“.
+            {s.reminders === 'google' && (
+              <>
+                {' '}Für zwei Erinnerungen (am Vortag und am Tag selbst) in Google Kalender unter Einstellungen → Bullet →
+                „Benachrichtigungen für ganztägige Termine“ zum Beispiel „1 Tag vorher um 18:00“ und
+                „Am selben Tag um 08:00“ eintragen. Google lässt eine Erinnerung am selben Tag nur so zu.
+              </>
+            )}
           </>
         }
       >
         <Choice<ReminderMode>
           value={s.reminders}
-          options={[['google', 'wie im Kalender „Bullet“ eingestellt'], ['eve', 'immer am Vortag um 18 Uhr']]}
+          options={[['google', 'wie im Kalender „Bullet“ eingestellt'], ['eve', 'immer am Vortag um 18 Uhr'], ['none', 'keine']]}
           onChange={(v) => store.updateSettings({ reminders: v })}
         />
       </Field>
@@ -405,6 +411,53 @@ function CalendarTab(props: { s: Settings }) {
         )}
       </Field>
     </>
+  );
+}
+
+/**
+ * Inside the native app the device itself reminds of deadlines, also without a network. Which
+ * reminders there are is chosen for this device only (the app keeps it, see src/native.ts).
+ */
+function DeviceReminders(props: { /** Google's calendar rings, too */ calendar: boolean }) {
+  const [now, setNow] = useState<Reminders | null>(null);
+  useEffect(() => {
+    const ask = () => void tellApp<Reminders>({ kind: 'reminders' }).then(setNow);
+    ask();
+    // (allowed meanwhile in the settings of iOS)
+    const back = () => { if (document.visibilityState === 'visible') ask(); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
+  if (!now) return null;
+  const set = (change: Partial<Reminders>) => {
+    setNow({ ...now, ...change });
+    void tellApp<Reminders>({ kind: 'reminders', set: change }).then((r) => { if (r) setNow(r); });
+  };
+  const row = (label: string, which: 'eve' | 'day', at: 'eveAt' | 'dayAt') => (
+    <div class="set-row remind-row">
+      <label class={now[which] ? '' : 'off'}>
+        {label}
+        <input type="time" value={now[at]} disabled={!now[which]} onChange={(e) => { if (e.currentTarget.value) set({ [at]: e.currentTarget.value }); }} />
+      </label>
+      <Choice<'an' | 'aus'> value={now[which] ? 'an' : 'aus'} options={[['an', 'an'], ['aus', 'aus']]} onChange={(v) => set({ [which]: v === 'an' })} />
+    </div>
+  );
+  return (
+    <Field
+      label="Erinnerung an Deadlines, auf diesem Gerät"
+      note={
+        <>
+          Kommt auch ohne Netz. In der Mitteilung lässt sich die Aufgabe gleich abhaken oder auf morgen schieben.
+          {(now.eve || now.day) && props.calendar && ' Damit nicht auch Google Kalender klingelt: darunter „keine“ wählen.'}
+        </>
+      }
+    >
+      {row('am Vortag um', 'eve', 'eveAt')}
+      {row('am Tag selbst um', 'day', 'dayAt')}
+      {(now.eve || now.day) && now.allowed === 'no' && (
+        <p class="set-note warn">Mitteilungen von Bullet sind ausgeschaltet: in den Einstellungen des Geräts unter Apps → Bullet → Mitteilungen einschalten.</p>
+      )}
+    </Field>
   );
 }
 

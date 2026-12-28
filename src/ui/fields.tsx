@@ -4,13 +4,14 @@
 
 import { options, type JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { DayKey } from '../lib/dates';
+import { dayKey, type DayKey } from '../lib/dates';
 import { readDraft, writeDraft } from '../store/local';
 
 // --- what is open and not in the journal yet ---------------------------------------------
 
 const unsaved = new Set<() => void>();
-const begun = new Set<() => void>();
+/** the lines with their keys (see useLine) */
+const begun = new Map<() => void, string>();
 
 // The app goes into the background (iOS may close it there). This listener stands before the one
 // of the sync (server.ts), which then keeps and sends what was written here.
@@ -28,7 +29,12 @@ export function beforeHiding(save: () => void): () => void {
 
 /** Everything written in an open field or on a line goes into the journal now (before signing out). */
 export function writeAll() {
-  for (const save of [...unsaved, ...begun]) save();
+  for (const save of [...unsaved, ...begun.keys()]) save();
+}
+
+/** What stands on these lines is entered now (what they belong to is finished with the same tap). */
+export function writeLines(...keys: string[]) {
+  for (const [submit, key] of [...begun]) if (keys.includes(key)) submit();
 }
 
 // --- hooks and fields -----------------------------------------------------------------------
@@ -111,7 +117,7 @@ export function useLine(key: string, enter: (text: string) => void, stays = fals
     return true;
   };
   useEffect(() => {
-    begun.add(submit);
+    begun.set(submit, key);
     return () => { begun.delete(submit); if (!stays) submit(); };
   }, []);
   return { text, set, submit, empty: () => !now.text.trim() };
@@ -161,10 +167,27 @@ function fit(el: HTMLTextAreaElement | null) {
   if (box && box.scrollTop !== top) box.scrollTop = top;
 }
 
+/** The day of a record on its note (it always has one): like every field it is written back by itself. */
+export function DayField(props: { label: string; value: DayKey; max?: DayKey; save: (day: DayKey) => void }) {
+  const field = useField(props.value, (day) => {
+    if (!isDay(day) || (props.max && day > props.max)) return false;
+    props.save(day);
+  });
+  return (
+    <label class="note-row note-date">
+      <span class="note-label">{props.label}</span>
+      <input type="date" max={props.max} {...field.on} />
+    </label>
+  );
+}
+
+/** (while a year is being typed, the field says one of long ago) */
+const isDay = (day: string) => day >= '1900-01-01';
+
 /**
- * A day to pick for something that happens at once (written into that day, begun, closed).
- * Safari puts today into an empty date field as soon as it is opened, so the day only counts
- * with the button that appears beside it.
+ * A day to pick for something that happens at once (written into that day, begun, closed): with
+ * the button that appears beside it, or when its note is closed. Safari puts today into an empty
+ * date field as soon as it is opened: that one only counts with the button.
  */
 export function DatePick(props: {
   label: string;
@@ -177,9 +200,21 @@ export function DatePick(props: {
   onPick: (day: DayKey) => void;
 }) {
   const [day, setDay] = useState(props.value ?? '');
-  const fits = !!day && (!props.min || day >= props.min) && (!props.max || day <= props.max);
+  const [given, setGiven] = useState('');
+  const open = !!day && day !== props.value && day !== given;
+  const fits = isDay(day) && (!props.min || day >= props.min) && (!props.max || day <= props.max);
+  const field = useRef<HTMLSpanElement>(null);
+  const now = useRef({ take: () => {} }).current;
+  now.take = () => { if (open && fits && (props.value || day !== dayKey(new Date()))) props.onPick(day); };
+  // another day chosen elsewhere on the note: the one picked here is dropped
+  useLayoutEffect(() => setDay(props.value ?? ''), [props.value]);
+  useEffect(() => {
+    const note = field.current?.closest('.postit');
+    // (only when the whole note goes, not when this field alone is folded up)
+    return () => queueMicrotask(() => { if (note && !note.isConnected) now.take(); });
+  }, []);
   return (
-    <span class={`date-pick ${props.class ?? ''}`}>
+    <span ref={field} class={`date-pick ${props.class ?? ''}`}>
       <label>
         <span>{props.label}</span>
         <input
@@ -191,8 +226,17 @@ export function DatePick(props: {
           onInput={(e) => setDay(e.currentTarget.value)}
         />
       </label>
-      {day && day !== props.value && (
-        <button type="button" class="chip" disabled={!fits} onClick={() => props.onPick(day)}>ok</button>
+      {open && (
+        <button
+          type="button"
+          class="chip"
+          disabled={!fits}
+          onClick={() => {
+            now.take = () => {};
+            setGiven(day);
+            props.onPick(day);
+          }}
+        >ok</button>
       )}
     </span>
   );

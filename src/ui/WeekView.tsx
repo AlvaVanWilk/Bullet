@@ -411,7 +411,7 @@ function DaySection(props: { day: DayKey; today: DayKey; items: DayItem[]; event
 /** The dashed line under today: a task is written here (and so into the master list), or dragged here from the list. */
 function TodayLine(props: { day: DayKey }) {
   const snap = useStore();
-  const { on, offers, enter } = useOffers({
+  const { on, offers, onSubmit } = useOffers({
     line: 'today',
     // begun and not entered, it still stands there after a look at another page, and after midnight
     stays: true,
@@ -423,7 +423,7 @@ function TodayLine(props: { day: DayKey }) {
 
   return (
     <div class="today-write">
-      <form class="drop-hint today-line" onSubmit={(e) => { e.preventDefault(); enter(); }}>
+      <form class="drop-hint today-line" onSubmit={onSubmit}>
         <span class="new-line-mark" aria-hidden="true">+</span>
         <input
           {...on}

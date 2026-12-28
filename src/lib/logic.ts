@@ -1,7 +1,7 @@
 // What shows where. Pure functions over a snapshot of the records, so the
 // rules can be tested without any interface.
 
-import { addDays, compareDays, daySearchText, parseDay, weekDays, weekdayIndex as weekdayOf, type DayKey } from './dates';
+import { addDays, compareDays, dayKey, daySearchText, parseDay, weekDays, weekdayIndex as weekdayOf, type DayKey } from './dates';
 import { choreDayView, planDone } from './chores';
 import type { Area, Award, CalEvent, Category, Chore, ChoreDay, ChoreTick, Thought, Thread, Deco, Entry, Hide, Project, Review, Exercise, Lift, Gift, Settings, Special, Task, TaskLink } from './model';
 
@@ -239,15 +239,17 @@ export function pendingGroups(s: Snapshot): { who: string; tasks: Task[] }[] {
 
 /** Whom things were given to before, the latest first (to pick again): also when nothing waits on them now. */
 export function pendingNames(s: Snapshot): string[] {
-  const waiting = s.tasks
-    .filter((t) => !t.deleted && t.pending?.who.trim())
-    .sort((a, b) => b.pending!.since - a.pending!.since)
-    .map((t) => t.pending!.who.trim());
-  const names = new Map<string, string>();
-  for (const who of [...(s.settings.waitedOn ?? []), ...waiting]) {
-    if (!names.has(who.toLowerCase())) names.set(who.toLowerCase(), who);
+  const latest = new Map<string, { who: string; at: number }>();
+  const named = (who: string, at: number) => {
+    const key = who.trim().toLowerCase();
+    if (key && (latest.get(key)?.at ?? -1) < at) latest.set(key, { who: who.trim(), at });
+  };
+  for (const t of s.tasks) {
+    if (t.deleted) continue;
+    if (t.waitedOn) named(t.waitedOn.who, t.waitedOn.at);
+    if (t.pending) named(t.pending.who, t.pending.since);
   }
-  return [...names.values()];
+  return [...latest.values()].sort((a, b) => b.at - a.at).slice(0, 12).map((x) => x.who);
 }
 
 function listRows(s: Snapshot, now: number, include: (t: Task) => boolean): ListRow[] {
@@ -688,6 +690,22 @@ export function specialsOn(specials: Special[], day: DayKey): Special[] {
       return o.getMonth() === 1 && o.getDate() === 29 && !leap && d.getDate() === 28;
     })
     .sort(byCreated);
+}
+
+/**
+ * Where one occurrence of a special goes when the special is moved: to the nearest one, and if it
+ * was still to come, not into the past.
+ */
+export function movedOccurrence(was: DayKey, sp: Pick<Special, 'date' | 'yearly'>, today: DayKey): DayKey {
+  if (!sp.yearly) return sp.date;
+  const [, month, date] = sp.date.split('-').map(Number);
+  const year = parseDay(was).getFullYear();
+  const far = (day: DayKey) => Math.abs(parseDay(day).getTime() - parseDay(was).getTime());
+  return [year - 1, year, year + 1]
+    // (29 February falls on the 28th otherwise)
+    .map((y) => dayKey(new Date(y, month - 1, Math.min(date, new Date(y, month, 0).getDate()))))
+    .filter((day) => compareDays(was, today) < 0 || compareDays(day, today) >= 0)
+    .reduce((a, b) => (far(b) < far(a) ? b : a));
 }
 
 export function weekSpecials(specials: Special[], monday: DayKey): { day: DayKey; special: Special }[] {

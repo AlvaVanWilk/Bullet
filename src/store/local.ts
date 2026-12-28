@@ -76,5 +76,14 @@ export function writeDraft(line: string, text: string): void {
   writeLocal('drafts', drafts);
 }
 
+/** What still stands begun on lines of pages one has left (on the line under today it stays until entered). */
+export function begunWords(): string[] {
+  return Object.values(readLocal<Drafts>('drafts', {}))
+    // (a thought is kept with its place on the sheet)
+    .map((t) => (t.startsWith('{') ? String((JSON.parse(t) as { text?: string }).text ?? '') : t).trim())
+    // (numbers begun in the training are no words)
+    .filter((t) => /\p{L}/u.test(t));
+}
+
 /** Someone else signs in here (or no one does any more): what was begun goes with the rest. */
 export const forgetDrafts = (): void => writeLocal('drafts', {});

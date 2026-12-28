@@ -13,7 +13,7 @@ import type { Exercise, Lift } from '../lib/model';
 import { exercisesOf, historyOf, levelOf, liftsOf, MUSCLES, num, parseNum, restOfExercise, suggest, weightFor, DEFAULT_BODY_WEIGHT, type Better, type Rest } from '../lib/training';
 import { store } from '../store/store';
 import { DoodleMark } from './Ideas';
-import { atOnce, DatePick, useDraft, useField, useFocusFirst } from './fields';
+import { atOnce, DayField, useDraft, useField, useFocusFirst } from './fields';
 import { HandBox, seedOf } from './ink';
 import { guessIcon, MachineIcon, MACHINES } from './machineIcons';
 import { NewLine } from './NewLine';
@@ -526,7 +526,7 @@ export function LiftNote(props: { id: string; close: () => void }) {
           <span class="tr-unit">Sätze</span>
         </div>
       )}
-      <DatePick key={l.day} class="note-row note-date" label="Tag" value={l.day} max={today} onPick={(day) => store.updateLift(l.id, { day })} />
+      <DayField label="Tag" value={l.day} max={today} save={(day) => store.updateLift(l.id, { day })} />
       <div class="note-actions">
         <button type="button" class="note-btn save" onClick={props.close}>speichern</button>
         <button

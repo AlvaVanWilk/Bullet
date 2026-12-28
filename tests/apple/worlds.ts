@@ -78,6 +78,7 @@ function records(d: Dice, today: DayKey, clock: number): AnyRecord[] {
       ...(parent ? { parentId: parent.id, ...(d.chance(0.8) ? { projectId: parent.projectId } : {}) } : {}),
       ...maybe(0.25, () => ({ after: Array.from({ length: d.int(1, 2) }, () => (tasks.length ? String(d.pick(tasks).id) : 'fort')) })),
       ...(doneAt == null && d.chance(0.15) ? { pending: { who: d.pick(PEOPLE), since: at(), ...maybe(0.3, () => ({ nudgedAt: at() })) } } : {}),
+      ...maybe(0.2, () => ({ waitedOn: { who: d.pick(PEOPLE), at: at() } })),
       ...maybe(0.12, () => ({ deferredOn: day(-1, 0) })),
       ...maybe(0.1, () => ({ parked: at() })),
       ...maybe(0.25, () => ({ rank: d.pick([1, 2, 2.5, 3, -1]) })),
@@ -166,7 +167,7 @@ function records(d: Dice, today: DayKey, clock: number): AnyRecord[] {
   }));
   const settings = d.chance(0.7) ? [{
     id: 'settings', type: 'settings', updatedAt: at(), font: 'kalam', dayFormat: d.pick(['zahl', 'tag']), hideDoneAfterDays: d.pick([1, 7]),
-    choreMinutes: [20, 30, 45, 15, 60, 0, 30], ...maybe(0.3, () => ({ listClearedAt: at() })), ...maybe(0.5, () => ({ waitedOn: ['Lena', 'JO'] })),
+    choreMinutes: [20, 30, 45, 15, 60, 0, 30], ...maybe(0.3, () => ({ listClearedAt: at() })),
   }] : [];
   return [...settings, ...cats, ...projects, ...tasks, ...entries.values(), ...specials, ...chores, ...choreDays, ...ticks, ...exercises, ...lifts] as AnyRecord[];
 }
@@ -239,9 +240,8 @@ export function world(seed: number, ids: { n: number }): World {
   const given = records(d, today, clock);
   const s = new Store(() => clock);
   s.persist = false;
-  // decoration is given by the page alone, and it alone remembers names (the settings are one
-  // record: a watch that was away for a while must not set the rest of them back)
-  Object.assign(s, { grant: () => {}, rememberWho: () => {} });
+  // decoration is given by the page alone
+  Object.assign(s, { grant: () => {} });
   s.applyRemote(structuredClone(given));
 
   const steps: World['steps'] = [];
