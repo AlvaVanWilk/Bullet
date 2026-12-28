@@ -2,6 +2,7 @@
 
 import AppIntents
 import BulletCore
+import os
 import SwiftUI
 import WidgetKit
 
@@ -22,11 +23,22 @@ struct TickIntent: SetValueIntent {
     func perform() async throws -> some IntentResult {
         guard let box = Box(text: box) else { return .result() }
         Hub.shared.tick(box, on: day, value)
-        await Reminding.plan()
-        await Hub.shared.sync()
+        note("written")
+        let outcome = await Hub.shared.sync()
+        note("synced: \(outcome)")
         // (the other widgets, too)
         Hub.shared.showInWidgets()
+        // (last: nothing else waits for what the system says about reminders)
+        await Reminding.plan()
+        note("planned")
         return .result()
+    }
+
+    /// How far it came, for the probes in the simulators (../Probe/github.sh prints it).
+    private func note(_ what: String) {
+        #if targetEnvironment(simulator)
+        Logger(subsystem: "bullet.probe", category: "widget").error("tick \(what, privacy: .public)")
+        #endif
     }
 }
 
@@ -57,6 +69,7 @@ struct TickBox: View {
                 .contentShape(Rectangle())
                 .padding(.vertical, size * -0.18)
                 .padding(.leading, size * -0.5)
+                .accessibilityLabel(line.text)
         }
     }
 }
@@ -78,6 +91,7 @@ struct RushTickBox: View {
 
         func makeBody(configuration: Configuration) -> some View {
             BoxMark(name: "rush\(task.id)", state: configuration.isOn ? .done : .open, isImportant: task.important, size: size).contentShape(Rectangle())
+                .accessibilityLabel(task.text)
         }
     }
 }

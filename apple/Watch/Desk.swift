@@ -44,6 +44,10 @@ final class Desk: ObservableObject, @unchecked Sendable {
     private var wasFinished: Bool
 
     private init() {
+        #if DEBUG && targetEnvironment(simulator)
+        // (only for the probes: where the simulators do not connect, the rest can be tried all the same)
+        if let session = ProcessInfo.processInfo.environment["PROBE_SESSION"] { Keychain.access = Access(address: Config.address, session: session) }
+        #endif
         let now = Shown(Hub.shared)
         shown = now
         wasFinished = now.page.isFinished

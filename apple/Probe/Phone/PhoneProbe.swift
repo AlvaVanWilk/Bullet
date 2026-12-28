@@ -136,7 +136,13 @@ final class PhoneProbe: Probe {
         banner.press(forDuration: 1.5)
         pause(1.5)
         picture("15-erinnerung-offen")
-        tap("erledigt", in: board)
+        // (on the iPad it is pulled down)
+        if !tap("erledigt", in: board, within: 5, needed: false) {
+            if banner.exists { banner.swipeDown() }
+            pause(1.5)
+            picture("15-heruntergezogen")
+            tap("erledigt", in: board)
+        }
         soon("done from the reminder, the server knows") { isDone("Brief ans Amt abgeben") }
         open()
         pause(3)
@@ -156,7 +162,8 @@ final class PhoneProbe: Probe {
         pause(4)
         picture("18-teilen-ios")
         XCTAssert(app.otherElements["ActivityListView"].exists || app.navigationBars["UIActivityContentView"].exists || app.collectionViews.count > 0, "the sheet for sharing")
-        tap("Schließen", "Close", within: 4, needed: false)
+        // (what lies open there does not stay for the next ones)
+        app.terminate()
     }
 
     /// The widget: chosen in the gallery, on the Home Screen, a box ticked there.
