@@ -88,7 +88,7 @@ if [[ " $WHAT " == *" uhr "* ]]; then
   say Uhr
   start "$WATCH"; xcrun simctl install "$WATCH" "$WATCHAPP"
   xcrun simctl list pairs
-  xcrun simctl launch "$PHONE" $ID
+  xcrun simctl launch --terminate-running-process "$PHONE" $ID
   probe ProbeWatch "$WATCH" uhr
   said "$WATCH" Bullet
   probe ProbePhone "$PHONE" iphone-uhr -only-testing:ProbePhone/PhoneProbe/test9FromWatch

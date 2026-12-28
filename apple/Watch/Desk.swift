@@ -68,8 +68,13 @@ final class Desk: ObservableObject, @unchecked Sendable {
 
     /// Synced over and over while the Watch is looked at.
     func follow() async {
-        if !hub.isSignedIn { WatchLink.shared.askForAccess() }
         while !Job.isCancelled {
+            // (the iPhone may not have heard it the first time)
+            guard hub.isSignedIn else {
+                WatchLink.shared.askForAccess()
+                try? await Job.sleep(for: .seconds(3))
+                continue
+            }
             let outcome = await hub.sync()
             await MainActor.run { isOffline = outcome == .offline }
             let had = Appointments.kept(in: Config.folder, for: hub.journal.person)

@@ -190,12 +190,12 @@ final class PhoneProbe: Probe {
         tap("Fertig", "Done", in: board, within: 5, needed: false)
         pause(4)
         picture("24-startbildschirm")
-        let box = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kekse backen'")).firstMatch
+        let box = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Samen bestellen'")).firstMatch
         guard box.waitForExistence(timeout: 10) else { return lost("the task in the widget", in: board) }
         print(board.debugDescription.prefix(9000))
-        let mine = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kekse backen' AND (elementType == %d OR elementType == %d)", XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
+        let mine = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Samen bestellen' AND (elementType == %d OR elementType == %d)", XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
         (mine.exists ? mine : box).coordinate(withNormalizedOffset: CGVector(dx: mine.exists ? 0.5 : 0, dy: 0.5)).tap()
-        soon("ticked in the widget, the server knows", within: 30, in: board) { isDone("Kekse backen") }
+        soon("ticked in the widget, the server knows", within: 30, in: board) { isDone("Samen bestellen") }
         pause(2)
         picture("25-abgehakt")
         open()

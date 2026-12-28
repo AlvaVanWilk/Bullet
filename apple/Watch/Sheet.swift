@@ -17,8 +17,9 @@ struct Pages: View {
                     TrainingPage().tag(2)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
+                // (down at the very edge, over as little of the writing as can be)
+                .overlay(alignment: .bottom) { PageDots(at: at, of: 3).padding(.bottom, 3) }
                 .ignoresSafeArea()
-                .overlay(alignment: .bottom) { PageDots(at: at, of: 3).padding(.bottom, 3).ignoresSafeArea() }
                 .sheet(item: $desk.note) { TaskNote(id: $0.id).environmentObject(desk) }
                 .sheet(item: $desk.question) { PartsQuestion(id: $0.id).environmentObject(desk) }
             } else {

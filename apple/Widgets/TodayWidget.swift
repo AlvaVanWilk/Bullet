@@ -89,7 +89,7 @@ private struct Large: View {
         VStack(alignment: .leading, spacing: 8) {
             Heading(entry: entry, size: 25)
             if !entry.appointments.isEmpty || !entry.page.specials.isEmpty { AppointmentList(entry: entry, most: 5, size: 15.5) }
-            Lines(entry: entry, most: 14, size: 17, lines: 2, margin: true)
+            Lines(entry: entry, most: 14, size: 17, gap: 0.2, lines: 2, margin: true)
             if let rush = entry.page.rushes.first(where: { !$0.next.isEmpty }) { Spurt(rush: rush, day: entry.day, most: 2, size: 16) }
         }
         .padding(16)
