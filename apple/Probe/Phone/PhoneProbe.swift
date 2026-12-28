@@ -40,9 +40,14 @@ final class PhoneProbe: Probe {
 
     func test1SignIn() {
         XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
+        // the server not there yet: a note says so, and goes by itself once it is
+        ask("action=away&seconds=600")
         app.launch()
         // (a simulator just born takes its time)
-        guard page.buttons["Mit Google anmelden"].waitForExistence(timeout: 120) else { return lost("sign-in page") }
+        soon("the note that there is no connection", within: 90) { app.staticTexts["Keine Verbindung"].exists }
+        picture("00-keine-verbindung")
+        ask("action=away&seconds=0")
+        guard page.buttons["Mit Google anmelden"].waitForExistence(timeout: 90) else { return lost("sign-in page") }
         picture("01-anmelden")
         page.buttons["Mit Google anmelden"].tap()
         pause(2)
@@ -54,15 +59,31 @@ final class PhoneProbe: Probe {
         print(page.debugDescription.prefix(12000))
     }
 
+    /// The server away, already at the second start: Bullet opens all the same, and what is
+    /// written then goes up later.
+    func test1ThenOffline() {
+        pause(3)
+        app.terminate()
+        ask("action=away&seconds=40")
+        app.launch()
+        open()
+        picture("04-ohne-netz")
+        write("Ohne Netz geschrieben", on: "Aufgabe für heute")
+        app.typeText("\n")
+        pause(2)
+        picture("05-ohne-netz-geschrieben")
+        soon("written without a network, it goes up later", within: 90) { task("Ohne Netz geschrieben") != nil }
+    }
+
     func test2Write() {
         open()
         write("Kekse backen !", on: "Aufgabe für heute")
-        picture("04-tastatur")
+        picture("06-tastatur")
         app.typeText("\n")
         soon("a task written on the page reaches the server") { task("Kekse backen") != nil && isInToday("Kekse backen") }
         XCTAssertEqual(task("Kekse backen")?["important"] as? Bool, true)
         pause(1)
-        picture("05-geschrieben")
+        picture("07-geschrieben")
         tap("Fertig", "Done", "Fertig ", within: 2, needed: false)
     }
 
@@ -70,7 +91,7 @@ final class PhoneProbe: Probe {
         open()
         tap("Fahrrad aufpumpen: erledigt")
         soon("ticked on the page, the server knows") { isDone("Fahrrad aufpumpen") }
-        picture("06-abgehakt")
+        picture("08-abgehakt")
     }
 
     /// A reminder for the next minutes, chosen in the settings; it comes, and is answered there.
@@ -81,41 +102,41 @@ final class PhoneProbe: Probe {
         pause(1)
         tap("Kalender")
         pause(1)
-        picture("07-einstellungen")
+        picture("09-einstellungen")
         let on = page.descendants(matching: .any).matching(NSPredicate(format: "label == 'an'"))
         guard on.count > 1 else { return lost("the switches of the reminders") }
         on.element(boundBy: on.count > 2 ? 2 : 1).tap()
         pause(2)
-        picture("08-erlauben")
+        picture("10-erlauben")
         tap("Erlauben", "Allow", in: board, within: 6, needed: false)
         pause(1)
-        picture("09-erinnern")
+        picture("11-erinnern")
         print(page.debugDescription.prefix(14000))
         // the time: two minutes from now
         let at = Calendar.current.dateComponents([.hour, .minute], from: Date() + 130)
         let fields = page.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'am Tag selbst'"))
         for i in 0..<fields.count where fields.element(boundBy: i).isHittable { fields.element(boundBy: i).tap(); break }
         pause(1.5)
-        picture("10-uhrzeit")
+        picture("12-uhrzeit")
         guard app.pickerWheels.count >= 2 else { return lost("the wheels of the time") }
         app.pickerWheels.element(boundBy: 0).adjust(toPickerWheelValue: String(format: "%02d", at.hour!))
         app.pickerWheels.element(boundBy: 1).adjust(toPickerWheelValue: String(format: "%02d", at.minute!))
         pause(1)
-        picture("11-uhrzeit")
+        picture("13-uhrzeit")
         page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
         pause(2)
         XCUIDevice.shared.press(.home)
         let banner = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Brief ans Amt abgeben'")).firstMatch
         guard soon("the reminder comes", within: 200, in: board, { banner.exists }) else { return }
-        picture("12-erinnerung")
+        picture("14-erinnerung")
         banner.press(forDuration: 1.5)
         pause(1.5)
-        picture("13-erinnerung-offen")
+        picture("15-erinnerung-offen")
         tap("erledigt", in: board)
         soon("done from the reminder, the server knows") { isDone("Brief ans Amt abgeben") }
         open()
         pause(3)
-        picture("14-danach")
+        picture("16-danach")
     }
 
     /// The day as a picture, into the sheet of iOS.
@@ -126,26 +147,12 @@ final class PhoneProbe: Probe {
         tap("Tag \(today): teilen")
         tap("teilen")
         pause(2)
-        picture("15-teilen")
+        picture("17-teilen")
         tap("als Bild")
         pause(4)
-        picture("16-teilen-ios")
+        picture("18-teilen-ios")
         XCTAssert(app.otherElements["ActivityListView"].exists || app.navigationBars["UIActivityContentView"].exists || app.collectionViews.count > 0, "the sheet for sharing")
         tap("Schließen", "Close", within: 4, needed: false)
-    }
-
-    /// The server away: Bullet opens all the same, and what is written then goes up later.
-    func test6Offline() {
-        app.terminate()
-        ask("action=away&seconds=40")
-        app.launch()
-        open()
-        picture("17-ohne-netz")
-        write("Ohne Netz geschrieben", on: "Aufgabe für heute")
-        app.typeText("\n")
-        pause(2)
-        picture("18-ohne-netz-geschrieben")
-        soon("written without a network, it goes up later", within: 90) { task("Ohne Netz geschrieben") != nil }
     }
 
     /// The widget: chosen in the gallery, on the Home Screen, a box ticked there.
