@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Spielt Bullet auf iPhone und iPad, die am Kabel hängen oder im selben WLAN sind. Die Apple
-Watch bekommt ihre App vom iPhone. Doppelklick im Finder genügt.
+"""Spielt Bullet auf iPhone, iPad und Apple Watch, die am Kabel hängen oder im selben WLAN sind.
+Doppelklick im Finder genügt. (Ist die Uhr gerade nicht zu erreichen, bringt ihr das iPhone die App.)
 
 Mit dem kostenlosen Apple-Konto öffnet iOS eine App nur sieben Tage lang; danach muss sie neu
 aufgespielt werden (alles, was in Bullet steht, bleibt dabei).
@@ -21,13 +21,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build', 'geraet')
 LOG = os.path.join(BUILD, 'protokoll.txt')
 NOTE = os.path.join(BUILD, 'aufgespielt.json')
-APP = os.path.join(BUILD, 'Build', 'Products', 'Release-iphoneos', 'Bullet.app')
+# what is built for a device, and where it lies then
+KINDS = {
+    'iPhone': ('Bullet', 'Release-iphoneos/Bullet.app'),
+    'iPad': ('Bullet', 'Release-iphoneos/Bullet.app'),
+    'Watch': ('BulletWatch', 'Release-watchos/BulletWatch.app'),
+}
 JOB = 'de.alva-van-wilk.bullet.aufspielen'
 JOB_FILE = os.path.expanduser(f'~/Library/LaunchAgents/{JOB}.plist')
 PROFILES = [os.path.expanduser(p) for p in (
     '~/Library/Developer/Xcode/UserData/Provisioning Profiles', '~/Library/MobileDevice/Provisioning Profiles')]
 NOW = datetime.datetime.now()
 UTC_NOW = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+# (each time a higher one: like that the Watch takes over the app the iPhone brings along)
+VERSION = f'{NOW:%y%m%d}.{NOW.hour * 100 + NOW.minute}'
 WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 
 # what Xcode and the devices say, and what to do about it
@@ -65,7 +72,7 @@ def why(since):
 
 
 def devices():
-    """iPhones and iPads this Mac knows: name, udid, and whether they are within reach."""
+    """The devices this Mac knows: name, kind, udid, and whether they are within reach."""
     listed = os.path.join(BUILD, 'geraete.json')
     run('xcrun', 'devicectl', 'list', 'devices', '--json-output', listed)
     with open(listed) as f:
@@ -73,10 +80,14 @@ def devices():
     found = []
     for d in all_devices:
         hardware, link = d.get('hardwareProperties', {}), d.get('connectionProperties', {})
-        if hardware.get('deviceType') not in ('iPhone', 'iPad') or hardware.get('reality') == 'virtual':
+        kind = hardware.get('deviceType', '')
+        if 'watch' in (kind + hardware.get('platform', '')).lower():
+            kind = 'Watch'
+        if kind not in KINDS or hardware.get('reality') == 'virtual':
             continue
         found.append({
             'name': d.get('deviceProperties', {}).get('name') or hardware.get('marketingName', 'Gerät'),
+            'kind': kind,
             'udid': hardware['udid'],
             'near': link.get('pairingState') == 'paired' and link.get('tunnelState') != 'unavailable',
         })
@@ -107,10 +118,18 @@ def drop_old_profiles():
                 os.remove(path)
 
 
-def ends():
-    """Until when the built app may be opened."""
-    until = profile(os.path.join(APP, 'embedded.mobileprovision')).get('ExpirationDate')
+def app_for(d):
+    return os.path.join(BUILD, 'Build', 'Products', KINDS[d['kind']][1])
+
+
+def ends(d):
+    """Until when the app built for it may be opened."""
+    until = profile(os.path.join(app_for(d), 'embedded.mobileprovision')).get('ExpirationDate')
     return until and until.replace(tzinfo=datetime.timezone.utc).astimezone().replace(tzinfo=None)
+
+
+BY_PHONE = ('Bullet kommt auch vom iPhone auf die Uhr: dort in der App „Watch“ ganz unten bei „Bullet“ '
+            'auf „Installieren“ tippen.')
 
 
 def day(when):
@@ -125,30 +144,53 @@ def load_note():
         return {}
 
 
+SAID = set()
+
+
+def failed(d, since):
+    reason = why(since)
+    print(f'{d["name"]}: hat nicht geklappt' + (', aus demselben Grund.' if reason in SAID else f'.\n{reason}\n'))
+    SAID.add(reason)
+    return False
+
+
+def build(d):
+    print(f'{d["name"]}: wird gebaut …', flush=True)
+    since = os.path.getsize(LOG)
+    return run('xcodebuild', '-project', 'Bullet.xcodeproj', '-scheme', KINDS[d['kind']][0], '-configuration', 'Release',
+               '-destination', f'id={d["udid"]}', '-derivedDataPath', BUILD, '-quiet',
+               '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration',
+               f'CURRENT_PROJECT_VERSION={VERSION}', 'build') or failed(d, since)
+
+
+def put_on(d, note):
+    print(f'{d["name"]}: wird aufgespielt …', flush=True)
+    since = os.path.getsize(LOG)
+    if not run('xcrun', 'devicectl', 'device', 'install', 'app', '--device', d['udid'], app_for(d)):
+        failed(d, since)
+        if d['kind'] == 'Watch':
+            print(BY_PHONE)
+        return False
+    until, is_first = ends(d), d['udid'] not in note
+    note[d['udid']] = {'name': d['name'], 'bis': until.isoformat() if until else None}
+    with open(NOTE, 'w') as f:
+        json.dump(note, f, ensure_ascii=False, indent=1)
+    print(f'{d["name"]}: fertig.' + (f' Läuft bis {day(until)}.' if until else ''))
+    if is_first and d['kind'] != 'Watch':
+        print('  Beim allerersten Mal auf dem Gerät: Einstellungen → Allgemein → VPN und Geräteverwaltung → '
+              'die eigene Apple-ID antippen → vertrauen.')
+    return True
+
+
 def install(chosen, note):
     drop_old_profiles()
-    failed = False
-    for d in chosen:
-        print(f'{d["name"]}: wird gebaut …', flush=True)
-        since = os.path.getsize(LOG)
-        built = run('xcodebuild', '-project', 'Bullet.xcodeproj', '-scheme', 'Bullet', '-configuration', 'Release',
-                    '-destination', f'id={d["udid"]}', '-derivedDataPath', BUILD, '-quiet',
-                    '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration', 'build')
-        if built:
-            print(f'{d["name"]}: wird aufgespielt …', flush=True)
-        if not built or not run('xcrun', 'devicectl', 'device', 'install', 'app', '--device', d['udid'], APP):
-            print(f'{d["name"]}: hat nicht geklappt.\n{why(since)}\n')
-            failed = True
-            continue
-        until, is_first = ends(), d['udid'] not in note
-        note[d['udid']] = {'name': d['name'], 'bis': until.isoformat() if until else None}
-        with open(NOTE, 'w') as f:
-            json.dump(note, f, ensure_ascii=False, indent=1)
-        print(f'{d["name"]}: fertig.' + (f' Läuft bis {day(until)}.' if until else ''))
-        if is_first:
-            print('  Beim allerersten Mal auf dem Gerät: Einstellungen → Allgemein → VPN und Geräteverwaltung → '
-                  'die eigene Apple-ID antippen → vertrauen.')
-    return not failed
+    # Built for the Watch first: only then the app the iPhone brings along may run on it as well.
+    # Put on it last: its app belongs to the one on the iPhone.
+    watches = [d for d in chosen if d['kind'] == 'Watch']
+    built = [d for d in watches if build(d)]
+    done = [d for d in chosen if d['kind'] != 'Watch' and build(d) and put_on(d, note)]
+    done += [d for d in built if put_on(d, note)]
+    return len(done) == len(chosen)
 
 
 def left(udid, note):
@@ -190,7 +232,7 @@ def automatic(on):
         }, f)
     subprocess.run(['launchctl', 'bootstrap', f'gui/{os.getuid()}', JOB_FILE], check=True)
     print('Der Mac sieht ab jetzt dreimal am Tag nach und spielt Bullet rechtzeitig neu auf,\n'
-          'wenn iPhone und iPad im selben WLAN sind.')
+          'wenn die Geräte im selben WLAN sind.')
 
 
 def main():
@@ -205,10 +247,15 @@ def main():
         return print(__doc__)
     if not os.path.exists(os.path.join(HERE, 'Eigenes.xcconfig')):
         sys.exit('Es fehlt noch apple/Eigenes.xcconfig mit dem eigenen Team (siehe apple/README.md).')
-    chosen = [d for d in devices() if d['near']]
-    if not chosen:
+    known = devices()
+    chosen = [d for d in known if d['near']]
+    if not any(d['kind'] != 'Watch' for d in chosen):
         sys.exit('Kein iPhone oder iPad gefunden: mit dem Kabel anschließen, entsperren und „Vertrauen“ antippen.')
-    if not install(chosen, load_note()):
+    is_done = install(chosen, load_note())
+    for d in known:
+        if d['kind'] == 'Watch' and not d['near']:
+            print(f'{d["name"]}: gerade nicht zu erreichen. {BY_PHONE}')
+    if not is_done:
         sys.exit(1)
 
 

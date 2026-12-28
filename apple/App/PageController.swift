@@ -19,6 +19,7 @@ final class PageController: UIViewController {
     private var watching: NSKeyValueObservation?
     private let network = NWPathMonitor()
     private var offline: OfflineView?
+    private var looking: Job<Void, Never>?
 
     /// the page has said who is signed in: from then on it listens
     private var isListening = false
@@ -102,6 +103,7 @@ final class PageController: UIViewController {
     }
 
     func load() {
+        looking?.cancel()
         offline?.removeFromSuperview()
         offline = nil
         isListening = false
@@ -117,6 +119,21 @@ final class PageController: UIViewController {
         note.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(note)
         offline = note
+        // (the network may have been there all along, and only the page slow to answer)
+        looking = Job { [weak self] in
+            while true {
+                try? await Job.sleep(for: .seconds(5))
+                guard let self, !Job.isCancelled else { return }
+                if await self.answers(), !Job.isCancelled { return self.load() }
+            }
+        }
+    }
+
+    private func answers() async -> Bool {
+        var question = URLRequest(url: Config.address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        question.httpMethod = "HEAD"
+        let answer = try? await URLSession.shared.data(for: question).1
+        return (answer as? HTTPURLResponse)?.statusCode == 200
     }
 
     // --- coming and going ------------------------------------------------------------------------

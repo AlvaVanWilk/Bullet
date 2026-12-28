@@ -50,26 +50,36 @@ final class WatchProbe: Probe {
     }
 
     func test3Note() {
+        let report = "Bericht für Jonas fertig schreiben"
         open()
         words("Paket zur Post bringen").tap()
         pause(1.5)
         picture("09-zettel")
         app.terminate()
-        // done while parts are open: it asks
+        // done while parts are open: it asks, and all can be taken back
         open()
         app.swipeUp(velocity: .slow)
-        tap("Bericht für Jonas fertig schreiben: erledigt")
+        tap("\(report): erledigt")
         pause(2)
         picture("10-teile")
         print(app.debugDescription.prefix(5000))
+        soon("the server knows it is done") { isDone(report) }
         app.swipeUp()
-        pause(1)
-        picture("11-teile-weiter")
+        app.swipeUp()
+        tap("abbrechen")
+        soon("taken back") { !isDone(report) }
+        // the same from its note
+        pause(1.5)
+        words(report).tap()
+        tap("✓ erledigt")
+        pause(2.5)
+        picture("11-teile-nach-dem-zettel")
+        app.swipeUp()
         app.swipeUp()
         tap("fertig")
         pause(1.5)
         picture("12-danach")
-        soon("done, with its parts left open") { isDone("Bericht für Jonas fertig schreiben") && !isDone("Zahlen eintragen") }
+        soon("done, with its parts left open") { isDone(report) && !isDone("Zahlen eintragen") }
     }
 
     func test4Training() {

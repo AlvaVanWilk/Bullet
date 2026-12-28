@@ -23,14 +23,17 @@ Einmal vorbereiten:
    Konto). Die Datei bleibt auf dem Mac, sie kommt nicht ins Repository.
 3. iPhone bzw. iPad mit dem Kabel anschließen, entsperren, „Vertrauen“ antippen und unter
    **Einstellungen → Datenschutz & Sicherheit → Entwicklermodus** diesen einschalten (das
-   Gerät startet dabei neu). Für die Uhr dasselbe auf der Uhr.
+   Gerät startet dabei neu). Der Schalter erscheint erst, wenn Xcode das Gerät einmal gesehen
+   hat (Xcode → Window → **Devices and Simulators**). Die Uhr steht dort unter ihrem iPhone;
+   auch auf ihr den Entwicklermodus einschalten.
 
 Dann im Finder **`aufspielen.command`** doppelt anklicken. Beim allerersten Mal fragt das
 Gerät nach: **Einstellungen → Allgemein → VPN und Geräteverwaltung** → die eigene Apple-ID
 antippen → vertrauen. Später geht es ohne Kabel, wenn das Gerät im selben WLAN ist.
 
-Die App für die Uhr bringt das iPhone mit. Erscheint sie nicht von selbst: auf dem iPhone in
-der App **Watch** ganz unten bei „Bullet“ auf **Installieren**.
+Ist die Uhr in der Nähe, spielt der Mac sie gleich mit auf. Sonst bringt das iPhone ihr die App
+mit: dort in der App **Watch** ganz unten bei „Bullet“ auf **Installieren**. Beim allerersten Mal
+sollte die Uhr dabei sein, damit Apple sie als eigenes Gerät kennt.
 
 ## Jede Woche neu
 
@@ -44,7 +47,8 @@ Dann sieht er dreimal am Tag nach und spielt Bullet neu auf, wenn auf einem Ger�
 vier Tage übrig sind (Mac an, Gerät im selben WLAN). Ist es zwei Tage vorher noch nicht
 gelungen, erscheint am Mac eine Mitteilung. `--automatisch-aus` beendet das.
 
-Außerdem passen mit dem kostenlosen Konto höchstens drei eigene Apps auf ein Gerät. Mit dem
+Außerdem gelten mit dem kostenlosen Konto Grenzen: höchstens drei Geräte (iPhone, iPad und Uhr
+sind drei) und höchstens drei eigene Apps auf einem Gerät. Mit dem
 bezahlten Entwicklerkonto (99 € im Jahr) läuft eine App ein Jahr, und sie kann über TestFlight
 oder den App Store kommen.
 

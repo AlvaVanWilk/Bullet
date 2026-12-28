@@ -41,7 +41,8 @@ final class PhoneProbe: Probe {
     func test1SignIn() {
         XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
         app.launch()
-        guard page.buttons["Mit Google anmelden"].waitForExistence(timeout: 40) else { return lost("sign-in page") }
+        // (a simulator just born takes its time)
+        guard page.buttons["Mit Google anmelden"].waitForExistence(timeout: 120) else { return lost("sign-in page") }
         picture("01-anmelden")
         page.buttons["Mit Google anmelden"].tap()
         pause(2)
