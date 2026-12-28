@@ -51,8 +51,11 @@ class Probe: XCTestCase {
                 return true
             }
             #if os(watchOS)
-            // (further down on the small screen)
-            if found.count > 0 { place.swipeUp(velocity: .slow) }
+            // (further down on the small screen: the tap itself brings it into sight)
+            if found.count > 0 {
+                found.element(boundBy: 0).tap()
+                return true
+            }
             #endif
             pause(0.4)
         }

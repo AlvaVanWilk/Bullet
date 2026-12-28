@@ -97,7 +97,10 @@ if [[ " $WHAT " == *" iphone "* || " $WHAT " == *" uhr "* ]]; then
   xcrun simctl list pairs
   anew
   start "$PHONE"; xcrun simctl install "$PHONE" "$APP"
-  probe ProbePhone "$PHONE" iphone -skip-testing:ProbePhone/PhoneProbe/test9FromWatch
+  # (for the Watch alone the iPhone only signs in)
+  WHICH=-skip-testing:ProbePhone/PhoneProbe/test9FromWatch
+  [[ " $WHAT " == *" iphone "* ]] || WHICH=-only-testing:ProbePhone/PhoneProbe/test1SignIn
+  probe ProbePhone "$PHONE" iphone "$WHICH"
   said "$PHONE" Bullet
   noted "$PHONE"
 fi
