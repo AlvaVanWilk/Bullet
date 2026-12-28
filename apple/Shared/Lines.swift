@@ -60,8 +60,9 @@ struct LineView<Mark: View>: View {
             Text(item.task.text.breakable).font(hand(size)).foregroundStyle(inks.ink).lineLimit(lines)
             if let note { Text(note).font(hand(size * 0.82)).foregroundStyle(clean ? inks.green : inks.faint).lineLimit(2) }
         case .chore(let item, let chore, let besides):
-            Text(chore.name).font(hand(besides ? size : size * 0.95)).foregroundStyle(inks.ink).lineLimit(lines)
-            Text("\(Training.num(item.minutes))′").font(hand(size * 0.82)).foregroundStyle(inks.faint)
+            (Text(chore.name).font(hand(besides ? size : size * 0.95)).foregroundStyle(inks.ink)
+                + Text(" \(Training.num(item.minutes))′").font(hand(size * 0.82)).foregroundStyle(inks.faint))
+                .lineLimit(lines)
         case .folded(let group):
             Text(group.project.name).font(hand(size)).foregroundStyle(inks.ink).lineLimit(1)
             Text("· \(group.count) erledigt").font(hand(size * 0.82)).foregroundStyle(inks.faint).lineLimit(1)
